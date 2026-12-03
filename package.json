@@ -32,7 +32,7 @@
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
-    "puppeteer-core": "^25.18.1"
+    "puppeteer-core": "^26.0.0"
   },
   "devDependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -101,7 +101,7 @@
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
     "better-sqlite3@13.2.0": true,
-    "electron@45.4.1": true,
+    "electron@45.6.1": true,
     "electron-winstaller@5.4.0": true,
     "esbuild@0.28.2": true
   }
