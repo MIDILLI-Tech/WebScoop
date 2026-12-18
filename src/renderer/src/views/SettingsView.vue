@@ -271,6 +271,7 @@ function setError(err: unknown): void {
 }
 
 const languages = [
+  { title: 'Deutsch', value: 'de' },
   { title: 'English', value: 'en' },
   { title: 'Türkçe', value: 'tr' }
 ]
