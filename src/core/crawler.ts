@@ -23,6 +23,7 @@ import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
 import { parseSvg } from './parser/svg-parser'
 import { urlToFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
+import { normalizeTextEncoding } from './text-encoding'
 
 export class Crawler extends EventEmitter {
   private project: CrawlProject
@@ -418,6 +419,17 @@ export class Crawler extends EventEmitter {
         }
 
         buffer = await this.downloader.getBuffer(url)
+      }
+
+      const mimeType = contentType.split(';')[0].trim().toLowerCase()
+      const isTextMime =
+        mimeType.startsWith('text/') ||
+        mimeType.endsWith('+xml') ||
+        mimeType.endsWith('+json') ||
+        /^(application\/(xml|json|javascript|ecmascript)|image\/svg\+xml)$/.test(mimeType)
+      if (isTextMime) {
+        buffer = normalizeTextEncoding(buffer, responseHeaders['content-type'] || '', mimeType)
+        if (mimeType.includes('html')) htmlContent = buffer.toString('utf-8')
       }
 
       // MIME filter
