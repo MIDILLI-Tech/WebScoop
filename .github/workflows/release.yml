@@ -170,6 +170,7 @@ jobs:
       # the installer/update metadata version from package.json, so a mismatch
       # publishes artifacts under the wrong version.
       - name: Verify package.json matches the release tag
+        shell: bash
         run: |
           TAG='${{ needs.tag.outputs.tag || github.ref_name }}'
           EXPECTED="${TAG#v}"
