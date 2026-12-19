@@ -259,6 +259,13 @@
     "about": "Hakkında",
     "version": "Sürüm"
   },
+  "tray": {
+    "show": "WebScoop’u Göster",
+    "quit": "Çıkış"
+  },
+  "notifications": {
+    "downloadComplete": "İndirme tamamlandı: {project}"
+  },
   "common": {
     "save": "Kaydet",
     "cancel": "İptal",

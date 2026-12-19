@@ -259,6 +259,13 @@
     "about": "Über",
     "version": "Version"
   },
+  "tray": {
+    "show": "WebScoop anzeigen",
+    "quit": "Beenden"
+  },
+  "notifications": {
+    "downloadComplete": "Download abgeschlossen: {project}"
+  },
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",

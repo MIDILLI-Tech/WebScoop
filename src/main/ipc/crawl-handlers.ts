@@ -4,6 +4,7 @@ import type { StateManager } from '../../core/state-manager'
 import { Crawler } from '../../core/crawler'
 import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject, CrawlStats } from '../../core/types'
+import { mainT } from '../i18n'
 
 export interface CrawlHandlerApi {
   launchCrawl: (
@@ -35,12 +36,12 @@ export function registerCrawlHandlers(
     const win = getMainWindow()
     if (win && win.isFocused() && win.isVisible()) return
     const project = stateManager.getProject(projectId)
-    const tr = stateManager.getAppSettings().language === 'tr'
+    const lang = stateManager.getAppSettings().language
     const notification = new Notification({
       title: 'WebScoop',
-      body: tr
-        ? `İndirme tamamlandı: ${project?.name || projectId}`
-        : `Download completed: ${project?.name || projectId}`
+      body: mainT(lang, 'notifications.downloadComplete', {
+        project: project?.name || projectId
+      })
     })
     notification.on('click', () => {
       const w = getMainWindow()

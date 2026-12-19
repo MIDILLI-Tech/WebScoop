@@ -259,6 +259,13 @@
     "about": "About",
     "version": "Version"
   },
+  "tray": {
+    "show": "Show WebScoop",
+    "quit": "Quit"
+  },
+  "notifications": {
+    "downloadComplete": "Download completed: {project}"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",

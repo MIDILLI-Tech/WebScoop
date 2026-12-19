@@ -8,6 +8,7 @@ import type { AppSettings } from '../core/types'
 import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
 import { registerScheduleHandlers } from './ipc/schedule-handlers'
+import { mainT } from './i18n'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -113,20 +114,16 @@ function showMainWindow(): void {
 }
 
 function getTrayMenu(): Electron.MenuItemConstructorOptions[] {
-  const lang = stateManager?.getAppSettings().language
-  const labels =
-    lang === 'tr'
-      ? { show: 'WebScoop\u2019u Göster', quit: 'Çıkış' }
-      : { show: 'Show WebScoop', quit: 'Quit' }
+  const lang = stateManager?.getAppSettings().language ?? 'en'
 
   return [
     {
-      label: labels.show,
+      label: mainT(lang, 'tray.show'),
       click: () => showMainWindow()
     },
     { type: 'separator' },
     {
-      label: labels.quit,
+      label: mainT(lang, 'tray.quit'),
       click: () => {
         isQuitting = true
         app.quit()
@@ -135,12 +132,17 @@ function getTrayMenu(): Electron.MenuItemConstructorOptions[] {
   ]
 }
 
+function refreshTrayMenu(): void {
+  if (!tray) return
+  tray.setContextMenu(Menu.buildFromTemplate(getTrayMenu()))
+}
+
 function createTray(): void {
   try {
     const icon = getTrayIcon()
     tray = new Tray(icon)
     tray.setToolTip('WebScoop')
-    tray.setContextMenu(Menu.buildFromTemplate(getTrayMenu()))
+    refreshTrayMenu()
 
     // Windows/Linux: single left-click toggles the window (right-click opens
     // the menu above). macOS opens the menu on any click, so this never fires.
@@ -353,6 +355,7 @@ app.whenReady().then(() => {
   registerGlobalHandlers()
   registerProjectHandlers(stateManager, scheduler, (updated) => {
     currentSettings = updated
+    refreshTrayMenu()
   })
   crawlApi = registerCrawlHandlers(stateManager, () => mainWindow)
   registerScheduleHandlers(stateManager, scheduler)
