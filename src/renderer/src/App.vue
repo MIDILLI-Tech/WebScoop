@@ -60,10 +60,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings-store'
 import { useDownloadStore } from './stores/download-store'
-import { i18n } from './i18n'
+import { isSupportedLocale } from './i18n'
 import AppLayout from './components/AppLayout.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const settingsStore = useSettingsStore()
 const downloadStore = useDownloadStore()
 
@@ -116,8 +116,8 @@ onMounted(async () => {
   // i18n boots as 'en' regardless of the persisted setting — apply it here
   // so the chosen language survives app restarts.
   const lang = settingsStore.settings.language
-  if (lang === 'en' || lang === 'tr') {
-    i18n.global.locale.value = lang
+  if (isSupportedLocale(lang)) {
+    locale.value = lang
   }
 
   // Re-attach to crawls that are still running in the main process

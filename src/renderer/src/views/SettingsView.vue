@@ -254,6 +254,7 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTheme } from 'vuetify'
 import { useSettingsStore } from '../stores/settings-store'
+import { localeLabel, supportedLocales } from '../i18n'
 
 const { t, locale } = useI18n()
 const vuetifyTheme = useTheme()
@@ -270,11 +271,10 @@ function setError(err: unknown): void {
   showError.value = true
 }
 
-const languages = [
-  { title: 'Deutsch', value: 'de' },
-  { title: 'English', value: 'en' },
-  { title: 'Türkçe', value: 'tr' }
-]
+const languages = supportedLocales.map((code) => ({
+  title: localeLabel(code),
+  value: code
+}))
 
 const themes = [
   { title: t('settings.themeLight'), value: 'light' },
