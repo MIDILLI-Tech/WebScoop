@@ -6,7 +6,7 @@
     <div class="text-body-2 mb-4">
       <span>{{ t('about.desc') }}</span>
       <br />
-      <a href="https://midilli.tech" target="_blank" rel="noopener" class="text-primary font-weight-bold">midilli.tech</a>
+      <a href="https://webscoop.midilli.tech" target="_blank" rel="noopener" class="text-primary font-weight-bold">webscoop.midilli.tech</a>
     </div>
     <v-divider class="my-4" />
     <div class="text-caption text-grey">&copy; 2026 WebScoop &amp; Midilli.tech</div>

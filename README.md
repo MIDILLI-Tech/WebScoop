@@ -2,9 +2,17 @@
 
 Open-source, cross-platform website mirroring tool for offline browsing. A modern alternative to HTTrack, WebReaper, and Cyotek WebCopy.
 
+**Website:** https://webscoop.midilli.tech
+
 <p align="center">
   <img src="screenshot.png" alt="WebScoop screenshot" width="900" />
 </p>
+
+## Quick Start
+
+- Download the latest release for your OS from [GitHub Releases](https://github.com/MIDILLI-Tech/WebScoop/releases/latest) and install it.
+- In the latest release, pick the file that matches your OS (Windows: `webscoop-<version>-setup.exe`, macOS: `webscoop-<version>-arm64.dmg` or `webscoop-<version>-x64.dmg`, Linux: `webscoop-<version>.AppImage` or `webscoop_<version>_amd64.deb`).
+- Or run from source: clone, `npm install`, then `npm run dev`.
 
 ## Features
 
