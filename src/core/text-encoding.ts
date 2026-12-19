@@ -1,4 +1,4 @@
-import { loadBuffer, type CheerioAPI } from 'cheerio'
+import { load, loadBuffer, type CheerioAPI } from 'cheerio'
 import { decode as decodeWithWhatwgEncoding, labelToName } from 'whatwg-encoding'
 
 export function normalizeTextEncoding(
@@ -16,12 +16,23 @@ export function normalizeTextEncoding(
         defaultEncoding: xml ? 'UTF-8' : 'windows-1252'
       }
     })
-    const text = xml ? normalizeXmlCharset($.html()) : normalizeHtmlCharset($)
+    const html = normalizeHtmlCharset($)
+    const text = xml ? normalizeXmlCharset(html) : html
     return Buffer.from(text, 'utf-8')
   }
 
-  const text = mime.includes('css') ? decodeCss(buffer, contentType) : buffer.toString('utf-8')
-  return Buffer.from(mime.includes('css') ? normalizeCssCharset(text) : text, 'utf-8')
+  if (mime.includes('css')) {
+    return Buffer.from(normalizeCssCharset(decodeCss(buffer, contentType)), 'utf-8')
+  }
+
+  // Only HTML-like and CSS payloads are decoded and converted here. Other
+  // text types (JS, JSON, SVG, XML) must keep their original bytes.
+  return buffer
+}
+
+/** Normalize charset metadata on HTML that is already decoded to UTF-8. */
+export function normalizeDecodedHtml(html: string): string {
+  return normalizeHtmlCharset(load(html))
 }
 
 function decodeCss(buffer: Buffer, contentType: string): string {
@@ -51,9 +62,9 @@ function normalizeHtmlCharset($: CheerioAPI): string {
     if (meta.attr('http-equiv')?.toLowerCase() !== 'content-type') return
 
     const content = meta.attr('content') || ''
-    const normalized = content.replace(/charset\s*=\s*[^;\s"']+/i, 'charset=utf-8')
-    if (normalized !== content) {
-      meta.attr('content', normalized)
+    const charsetPattern = /charset\s*=\s*["']?([^;"'\s]+)["']?/i
+    if (charsetPattern.test(content)) {
+      meta.attr('content', content.replace(charsetPattern, 'charset=utf-8'))
       hasCharset = true
     }
   })

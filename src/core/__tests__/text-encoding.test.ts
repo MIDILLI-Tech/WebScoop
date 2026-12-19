@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeTextEncoding } from '../text-encoding'
+import { normalizeDecodedHtml, normalizeTextEncoding } from '../text-encoding'
 
 describe('normalizeTextEncoding', () => {
   it('decodes Windows-1252 HTML and declares UTF-8 after conversion', () => {
@@ -60,5 +60,51 @@ describe('normalizeTextEncoding', () => {
       .toString('utf-8')
 
     expect(result).toBe('@charset "UTF-8";\n/* Grüße */')
+  })
+
+  it('does not re-decode already-decoded renderer HTML', () => {
+    const html =
+      '<html><head><meta charset="windows-1252"></head><body><p>Grüße, Straße</p></body></html>'
+
+    const result = normalizeDecodedHtml(html)
+
+    expect(result).toContain('Grüße, Straße')
+    expect(result).toContain('<meta charset="utf-8">')
+    expect(result).not.toContain('windows-1252')
+  })
+
+  it('leaves non-HTML/CSS text bytes untouched', () => {
+    const input = Buffer.from('var label = "Grüße";', 'latin1')
+
+    const result = normalizeTextEncoding(
+      input,
+      'text/javascript; charset=windows-1252',
+      'text/javascript'
+    )
+
+    expect(result.equals(input)).toBe(true)
+  })
+
+  it('does not duplicate an existing UTF-8 content-type meta', () => {
+    const source =
+      '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>Grüße</body></html>'
+
+    const result = normalizeTextEncoding(Buffer.from(source, 'utf-8'), 'text/html', 'text/html')
+      .toString('utf-8')
+
+    expect(result.match(/http-equiv="Content-Type"/gi)?.length).toBe(1)
+    expect(result).not.toContain('<meta charset="utf-8">')
+  })
+
+  it('normalizes quoted charset values in content-type meta', () => {
+    const source =
+      '<html><head><meta http-equiv="Content-Type" content="text/html; charset=\'windows-1252\'"></head><body>Grüße</body></html>'
+    const input = Buffer.from(source, 'latin1')
+
+    const result = normalizeTextEncoding(input, 'text/html', 'text/html').toString('utf-8')
+
+    expect(result).toContain('Grüße')
+    expect(result).not.toContain('windows-1252')
+    expect(result.toLowerCase()).toContain('charset=utf-8')
   })
 })

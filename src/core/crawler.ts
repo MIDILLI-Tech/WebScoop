@@ -23,7 +23,7 @@ import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
 import { parseSvg } from './parser/svg-parser'
 import { urlToFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
-import { normalizeTextEncoding } from './text-encoding'
+import { normalizeDecodedHtml, normalizeTextEncoding } from './text-encoding'
 
 export class Crawler extends EventEmitter {
   private project: CrawlProject
@@ -344,6 +344,7 @@ export class Crawler extends EventEmitter {
       let buffer: Buffer
       let contentType: string
       let responseHeaders: Record<string, string> = {}
+      let renderedHtml = false
 
       // Incremental mode: conditional request for previously completed URLs
       let extraHeaders: Record<string, string> | undefined
@@ -365,6 +366,7 @@ export class Crawler extends EventEmitter {
           htmlContent = rendered.html
           buffer = Buffer.from(rendered.html, 'utf-8')
           contentType = 'text/html'
+          renderedHtml = true
 
           // Process dynamically discovered resources
           for (const res of rendered.resources) {
@@ -422,12 +424,17 @@ export class Crawler extends EventEmitter {
       }
 
       const mimeType = contentType.split(';')[0].trim().toLowerCase()
-      const isTextMime =
-        mimeType.startsWith('text/') ||
-        mimeType.endsWith('+xml') ||
-        mimeType.endsWith('+json') ||
-        /^(application\/(xml|json|javascript|ecmascript)|image\/svg\+xml)$/.test(mimeType)
-      if (isTextMime) {
+      if (renderedHtml) {
+        // JS rendering returns an already-decoded UTF-8 DOM string. Never
+        // re-decode it — only fix charset metadata so the saved page declares
+        // UTF-8.
+        htmlContent = normalizeDecodedHtml(htmlContent ?? buffer.toString('utf-8'))
+        buffer = Buffer.from(htmlContent, 'utf-8')
+      } else if (
+        mimeType === 'text/html' ||
+        mimeType === 'application/xhtml+xml' ||
+        mimeType === 'text/css'
+      ) {
         buffer = normalizeTextEncoding(buffer, responseHeaders['content-type'] || '', mimeType)
         if (mimeType.includes('html')) htmlContent = buffer.toString('utf-8')
       }
