@@ -13,6 +13,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - auto-discover locale JSON files
 
 ### Fixed
+- use bash shell for Windows release version check
+- normalize text encoding for HTML and CSS (#23)
+
+### Changed
+- v0.60.0 [skip ci]
+- update dependency versions
+- update dependencies and move puppeteer-core to v26
+- bump minor/patch deps, sync version to 0.51.0 and harden release bump
+
+### Documentation
+- update website URL and add quick start
+
+### Added
+- locali
+
+ze tray menu and notifications
+- auto-discover locale JSON files
+
+### Fixed
 - normalize text encoding for HTML and CSS (#23)
 
 ### Changed
