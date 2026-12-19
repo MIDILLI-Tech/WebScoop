@@ -26,7 +26,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **Proxy Support** — Route downloads and headless-browser traffic through an HTTP proxy
 - **robots.txt Respect** — Ethical crawling by default, with option to override
 - **System Tray** — Optional minimize-to-tray on close (Windows, macOS, Linux)
-- **Multilingual UI** — English and Turkish (easily extensible)
+- **Multilingual UI** — German, English, Spanish, French, Portuguese, Russian, Turkish and Chinese (easily extensible)
 - **Dark/Light Theme** — Material Design interface with theme switching
 
 ## Tech Stack
@@ -165,7 +165,7 @@ Notes on auto-update:
 src/
   main/       Electron main process — window, tray, IPC handlers
   preload/    Context-isolated bridge exposed to the renderer as window.api
-  renderer/   Vue 3 + Vuetify UI — views, components, Pinia stores, i18n (EN/TR)
+  renderer/   Vue 3 + Vuetify UI — views, components, Pinia stores, i18n (8 locales)
   core/       Crawling engine — crawler, downloader (undici + cookie jar),
               filters, parsers (HTML/CSS/JS/SVG), storage, URL rewriter,
               robots.txt, state manager (SQLite), JS renderer (Puppeteer Core)

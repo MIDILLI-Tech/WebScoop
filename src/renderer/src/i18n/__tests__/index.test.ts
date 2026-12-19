@@ -9,7 +9,9 @@ import {
 
 describe('i18n locale discovery', () => {
   it('loads every JSON file in the i18n folder as a locale', () => {
-    expect(supportedLocales).toEqual(expect.arrayContaining(['de', 'en', 'tr']))
+    expect(supportedLocales).toEqual(
+      expect.arrayContaining(['de', 'en', 'es', 'fr', 'pt', 'ru', 'tr', 'zh'])
+    )
     expect(supportedLocales[0]).toBe(DEFAULT_LOCALE)
   })
 
@@ -30,7 +32,12 @@ describe('i18n locale discovery', () => {
   it('returns native language names and falls back to the code', () => {
     expect(localeLabel('de')).toBe('Deutsch')
     expect(localeLabel('en')).toBe('English')
+    expect(localeLabel('es')).toBe('Español')
+    expect(localeLabel('fr')).toBe('Français')
+    expect(localeLabel('pt')).toBe('Português')
+    expect(localeLabel('ru')).toBe('Русский')
     expect(localeLabel('tr')).toBe('Türkçe')
+    expect(localeLabel('zh')).toBe('中文')
     expect(localeLabel('x')).toBe('X')
   })
 })
