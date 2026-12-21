@@ -58,7 +58,7 @@
     "postcss": "^8.5.33",
     "postcss-value-parser": "^4.2.0",
     "robots-parser": "^3.1.1",
-    "sass": "^1.108.2",
+    "sass": "^2.1.0",
     "tough-cookie": "^6.1.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
