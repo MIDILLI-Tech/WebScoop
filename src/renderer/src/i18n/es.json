@@ -102,6 +102,8 @@
     "enableJs": "Activar renderizado de JavaScript",
     "enableJsHint": "Usa un navegador sin interfaz para renderizar páginas con mucho JS (más lento pero más completo)",
     "jsWaitTime": "Tiempo de espera tras la carga (ms)",
+    "captureAjax": "Guardar respuestas AJAX / API",
+    "captureAjaxHint": "Guarda respuestas XHR y fetch como archivos estáticos (útil para aplicaciones de una sola página)",
     "chromiumRequired": "Requiere un navegador Chromium",
     "chromiumDetected": "Chromium encontrado: {path}",
     "chromiumNotFound": "No se encontró Chromium. Instala Chrome/Chromium o indica la ruta en Configuración.",

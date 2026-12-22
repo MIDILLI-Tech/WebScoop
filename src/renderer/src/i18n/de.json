@@ -102,6 +102,8 @@
     "enableJs": "JavaScript-Darstellung aktivieren",
     "enableJsHint": "Verwendet einen Headless-Browser zum Darstellen von JS-lastigen Seiten (langsamer, aber vollständiger)",
     "jsWaitTime": "Wartezeit nach dem Laden (ms)",
+    "captureAjax": "AJAX-/API-Antworten speichern",
+    "captureAjaxHint": "XHR- und fetch-Antworten als statische Dateien speichern (nützlich für Single-Page-Apps)",
     "chromiumRequired": "Erfordert einen Chromium-Browser",
     "chromiumDetected": "Chromium gefunden: {path}",
     "chromiumNotFound": "Chromium wurde nicht gefunden. Installieren Sie Chrome/Chromium oder legen Sie den Pfad in den Einstellungen fest.",

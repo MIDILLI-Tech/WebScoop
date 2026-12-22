@@ -102,6 +102,8 @@
     "enableJs": "Activer le rendu JavaScript",
     "enableJsHint": "Utilise un navigateur sans interface pour rendre les pages riches en JS (plus lent mais plus complet)",
     "jsWaitTime": "Délai d'attente après le chargement (ms)",
+    "captureAjax": "Enregistrer les réponses AJAX / API",
+    "captureAjaxHint": "Enregistre les réponses XHR et fetch sous forme de fichiers statiques (utile pour les applications monopage)",
     "chromiumRequired": "Nécessite un navigateur Chromium",
     "chromiumDetected": "Chromium détecté : {path}",
     "chromiumNotFound": "Chromium introuvable. Installez Chrome/Chromium ou indiquez le chemin dans les paramètres.",

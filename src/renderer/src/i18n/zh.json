@@ -102,6 +102,8 @@
     "enableJs": "启用 JavaScript 渲染",
     "enableJsHint": "使用无头浏览器渲染依赖 JS 的页面（较慢但更完整）",
     "jsWaitTime": "加载后等待时间 (ms)",
+    "captureAjax": "保存 AJAX / API 响应",
+    "captureAjaxHint": "将 XHR 和 fetch 响应保存为静态文件（适用于单页应用）",
     "chromiumRequired": "需要 Chromium 浏览器",
     "chromiumDetected": "已找到 Chromium：{path}",
     "chromiumNotFound": "未找到 Chromium。请安装 Chrome/Chromium 或在设置中指定路径。",

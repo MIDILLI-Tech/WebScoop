@@ -1,18 +1,42 @@
 import puppeteer, { type Browser, type CookieData, type Page } from 'puppeteer-core'
 import type { CrawlConfig } from './types'
 
+export interface CapturedApiResponse {
+  url: string
+  status: number
+  contentType: string
+  body: string
+}
+
 export interface RenderResult {
   html: string
   resources: string[]
+  apiResponses: CapturedApiResponse[]
 }
 
 const COOKIE_ATTRIBUTE = /^(path|domain|expires|max-age|secure|httponly|samesite)$/i
+
+/** Only text-like XHR/fetch payloads are worth saving as static snapshots. */
+function isCapturableApiContentType(contentType: string): boolean {
+  const mime = contentType.split(';')[0].trim().toLowerCase()
+  if (!mime) return false
+  return (
+    mime === 'application/json' ||
+    mime.endsWith('+json') ||
+    mime.startsWith('text/') ||
+    mime === 'application/xml' ||
+    mime.endsWith('+xml') ||
+    mime.includes('javascript') ||
+    mime === 'application/x-www-form-urlencoded'
+  )
+}
 
 export class JsRenderer {
   private browser: Browser | null = null
   private chromiumPath = ''
   private cookieHeader = ''
   private userAgent = ''
+  private captureAjax = false
 
   async launch(config: CrawlConfig): Promise<void> {
     const args = [
@@ -33,6 +57,7 @@ export class JsRenderer {
     // login-protected and SPA pages render as the real user sees them.
     this.userAgent = config.userAgent || ''
     this.cookieHeader = config.auth?.cookies || ''
+    this.captureAjax = config.captureAjax === true
 
     // Prefer a user-configured Chromium path; fall back to auto-detection.
     this.chromiumPath = await this.resolveChromiumPath(config)
@@ -52,6 +77,9 @@ export class JsRenderer {
 
     let page: Page | null = null
     const interceptedResources: string[] = []
+    const capturedResponses: CapturedApiResponse[] = []
+    const seenResponses = new Set<string>()
+    const pendingResponseTasks: Promise<void>[] = []
 
     try {
       page = await this.browser.newPage()
@@ -69,6 +97,31 @@ export class JsRenderer {
         }
         req.continue()
       })
+
+      // Optionally snapshot XHR/fetch API responses as static data
+      if (this.captureAjax) {
+        page.on('response', (res) => {
+          const resourceType = res.request().resourceType()
+          if (resourceType !== 'xhr' && resourceType !== 'fetch') return
+          const responseUrl = res.url()
+          if (!responseUrl || seenResponses.has(responseUrl)) return
+          const status = res.status()
+          if (status < 200 || status >= 300) return
+          const contentType = res.headers()['content-type'] || ''
+          if (!isCapturableApiContentType(contentType)) return
+          seenResponses.add(responseUrl)
+          pendingResponseTasks.push(
+            res
+              .text()
+              .then((body) => {
+                if (body.length > 0) {
+                  capturedResponses.push({ url: responseUrl, status, contentType, body })
+                }
+              })
+              .catch(() => {})
+          )
+        })
+      }
 
       // Navigate
       await page.goto(url, {
@@ -90,10 +143,15 @@ export class JsRenderer {
       // Wait a bit more after scrolling
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1000)))
 
-      // Get rendered HTML
+      // Get rendered HTML (wait for any in-flight AJAX snapshots first)
+      await Promise.allSettled(pendingResponseTasks)
       const html = await page.content()
 
-      return { html, resources: [...new Set(interceptedResources)] }
+      return {
+        html,
+        resources: [...new Set(interceptedResources)],
+        apiResponses: capturedResponses
+      }
     } catch {
       return null
     } finally {

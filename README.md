@@ -20,6 +20,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **Single Page Download** — Grab just one page with all its dependencies (UI preset or `--single` CLI flag)
 - **CLI Support** — Scriptable downloads from the terminal with the same engine as the desktop app
 - **JavaScript Rendering** — Capture SPA/JS-heavy sites using your installed Chrome/Chromium via Puppeteer Core
+- **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves XHR and fetch responses as static files next to the mirrored pages
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
 - **Crash-Safe** — Progress is persisted per file; after a crash or restart the crawl continues where it left off, and failed files can be retried with one click
@@ -194,6 +195,9 @@ npm run cli -- https://docs.example.com --single
 # JavaScript-rendered crawl for SPA sites
 npm run cli -- https://app.example.com --js
 
+# JS-rendered crawl + static snapshots of XHR/fetch API responses
+npm run cli -- https://app.example.com --js --ajax
+
 # Common options
 npm run cli -- https://example.com -o D:\mirrors\example -d 5 -c 8 --delay 200
 ```
@@ -213,6 +217,7 @@ All options:
 | `--domain <mode>` | `same-host` \| `same-domain` \| `any` |
 | `--include-ext`, `--exclude-ext <list>` | Extension filters (`.png,.jpg`) |
 | `--js`, `--chromium-path <p>` | Enable JS rendering with Chrome/Chromium |
+| `--ajax` | Snapshot XHR/fetch API responses as static files (requires `--js`) |
 | `--ignore-robots` | Ignore robots.txt (default: respect it) |
 | `--single` | Single page mode: start page + assets only |
 

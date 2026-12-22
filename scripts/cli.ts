@@ -8,6 +8,7 @@
  *   npm run cli -- https://example.com                      # mirror site (depth 3)
  *   npm run cli -- https://example.com --single             # one page + its assets
  *   npm run cli -- https://example.com --js                 # render JavaScript (SPA)
+ *   npm run cli -- https://example.com --js --ajax          # also snapshot AJAX/API responses
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -32,6 +33,7 @@ interface CliOptions {
   includeExt: string[]
   excludeExt: string[]
   jsRendering: boolean
+  captureAjax: boolean
   chromiumPath?: string
   ignoreRobots: boolean
   single: boolean
@@ -53,6 +55,8 @@ Options:
       --include-ext <list> Only save these extensions (.html,.png,...)
       --exclude-ext <list> Never save these extensions
       --js                 Render pages with headless Chrome/Chromium
+      --ajax               Snapshot XHR/fetch API responses as static files
+                           (only with --js; useful for single-page apps)
       --chromium-path <p>  Explicit browser executable for --js
       --ignore-robots      Do not respect robots.txt (default: respect)
       --single             Single page mode: start page + assets only
@@ -76,6 +80,7 @@ function parseArgs(argv: string[]): CliOptions {
     includeExt: [],
     excludeExt: [],
     jsRendering: false,
+    captureAjax: false,
     ignoreRobots: false,
     single: false
   }
@@ -140,6 +145,9 @@ function parseArgs(argv: string[]): CliOptions {
         break
       case '--js':
         opts.jsRendering = true
+        break
+      case '--ajax':
+        opts.captureAjax = true
         break
       case '--chromium-path':
         opts.chromiumPath = next()
@@ -323,6 +331,7 @@ async function main(): Promise<void> {
       respectRobotsTxt: !opts.ignoreRobots,
       enableJsRendering: opts.jsRendering,
       jsRenderWaitTime: 3000,
+      captureAjax: opts.jsRendering && opts.captureAjax,
       ...(chromiumPath ? { chromiumPath } : {}),
       domainRestriction: opts.domain,
       filters: {
@@ -365,7 +374,10 @@ async function main(): Promise<void> {
 
   console.log(`Target : ${opts.url}`)
   console.log(`Output : ${opts.out}`)
-  console.log(`Mode   : ${opts.single ? 'single page' : `mirror (depth ${opts.depth || 'unlimited'})`}${opts.jsRendering ? ' + JS rendering' : ''}`)
+  if (opts.captureAjax && !opts.jsRendering) {
+    console.warn('Warning: --ajax requires --js; AJAX capture is disabled.')
+  }
+  console.log(`Mode   : ${opts.single ? 'single page' : `mirror (depth ${opts.depth || 'unlimited'})`}${opts.jsRendering ? ' + JS rendering' : ''}${opts.jsRendering && opts.captureAjax ? ' + AJAX snapshots' : ''}`)
 
   const startedAt = Date.now()
   await crawler.start()

@@ -188,6 +188,30 @@ export function urlToFilePath(url: string): string {
   return localPath
 }
 
+/**
+ * Local path for a captured XHR/fetch response. Extension-less API URLs map to
+ * a file with an extension that matches the response (for example
+ * `/api/items` → `host/api/items.json`) instead of an `index.html` page.
+ */
+export function urlToApiFilePath(url: string, contentType = ''): string {
+  const mime = contentType.split(';')[0].trim().toLowerCase()
+  const ext = mime.includes('json')
+    ? '.json'
+    : mime.includes('xml')
+      ? '.xml'
+      : mime.includes('html')
+        ? '.html'
+        : mime.includes('javascript')
+          ? '.js'
+          : '.txt'
+
+  const base = urlToFilePath(url)
+  if (base.endsWith('/index.html') && ext !== '.html') {
+    return base.slice(0, -'/index.html'.length) + ext
+  }
+  return base
+}
+
 function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value)

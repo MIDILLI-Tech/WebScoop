@@ -102,6 +102,8 @@
     "enableJs": "Включить рендеринг JavaScript",
     "enableJsHint": "Использует браузер без интерфейса для рендеринга страниц с большим количеством JS (медленнее, но полнее)",
     "jsWaitTime": "Ожидание после загрузки (мс)",
+    "captureAjax": "Сохранять ответы AJAX / API",
+    "captureAjaxHint": "Сохраняет ответы XHR и fetch как статические файлы (полезно для одностраничных приложений)",
     "chromiumRequired": "Требуется браузер Chromium",
     "chromiumDetected": "Chromium найден: {path}",
     "chromiumNotFound": "Chromium не найден. Установите Chrome/Chromium или укажите путь в настройках.",

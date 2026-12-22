@@ -35,6 +35,8 @@ export interface CrawlConfig {
   respectRobotsTxt: boolean
   enableJsRendering: boolean
   jsRenderWaitTime: number
+  /** Snapshot XHR/fetch responses as static files (requires JS rendering). */
+  captureAjax?: boolean
   chromiumPath?: string
   domainRestriction: 'same-host' | 'same-domain' | 'any'
   filters: FilterConfig
@@ -202,6 +204,7 @@ export function defaultCrawlConfig(): CrawlConfig {
     respectRobotsTxt: true,
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
+    captureAjax: false,
     domainRestriction: 'same-host',
     filters: {
       includePatterns: [],

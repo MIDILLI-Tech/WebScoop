@@ -102,6 +102,8 @@
     "enableJs": "Enable JavaScript Rendering",
     "enableJsHint": "Uses headless browser to render JS-heavy pages (slower but more complete)",
     "jsWaitTime": "Wait Time After Load (ms)",
+    "captureAjax": "Capture AJAX / API responses",
+    "captureAjaxHint": "Save XHR and fetch responses as static files (useful for single-page apps)",
     "chromiumRequired": "Requires Chromium browser",
     "chromiumDetected": "Chromium found: {path}",
     "chromiumNotFound": "Chromium not found. Please install Chrome/Chromium or set the path in Settings.",

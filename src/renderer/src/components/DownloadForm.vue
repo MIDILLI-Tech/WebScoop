@@ -219,6 +219,14 @@
               min="0"
               suffix="ms"
             />
+            <v-switch
+              v-model="form.config.captureAjax"
+              :label="t('form.captureAjax')"
+              :hint="t('form.captureAjaxHint')"
+              persistent-hint
+              color="primary"
+              class="mb-2"
+            />
             <v-alert
               v-if="!chromiumDetected"
               type="warning"
@@ -401,6 +409,7 @@ const form = ref({
     respectRobotsTxt: true,
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
+    captureAjax: false,
     domainRestriction: 'same-host' as const,
     filters: {
       includePatterns: [] as string[],

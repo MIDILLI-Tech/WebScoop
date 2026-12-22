@@ -102,6 +102,8 @@
     "enableJs": "JavaScript İşlemeyi Etkinleştir",
     "enableJsHint": "JS ağırlıklı sayfaları işlemek için başsız tarayıcı kullanır (daha yavaş ama daha eksiksiz)",
     "jsWaitTime": "Yükleme Sonrası Bekleme Süresi (ms)",
+    "captureAjax": "AJAX / API yanıtlarını kaydet",
+    "captureAjaxHint": "XHR ve fetch yanıtlarını statik dosyalar olarak kaydeder (tek sayfalık uygulamalar için kullanışlı)",
     "chromiumRequired": "Chromium tarayıcısı gerektirir",
     "chromiumDetected": "Chromium bulundu: {path}",
     "chromiumNotFound": "Chromium bulunamadı. Lütfen Chrome/Chromium yükleyin veya Ayarlar'dan yolu belirtin.",

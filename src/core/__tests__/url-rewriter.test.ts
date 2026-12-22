@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { urlToFilePath, computeRelativePath, rewriteHtml } from '../url-rewriter'
+import { urlToFilePath, urlToApiFilePath, computeRelativePath, rewriteHtml } from '../url-rewriter'
 
 describe('urlToFilePath', () => {
   it('mirrors the URL structure under the hostname', () => {
@@ -35,6 +35,26 @@ describe('urlToFilePath', () => {
     const long = 'x'.repeat(300)
     const p = urlToFilePath(`https://example.com/${long}.html`)
     expect(p.length).toBeLessThanOrEqual(240)
+  })
+})
+
+describe('urlToApiFilePath', () => {
+  it('uses a matching extension for extension-less API responses', () => {
+    expect(urlToApiFilePath('https://example.com/api/items', 'application/json; charset=utf-8')).toBe(
+      'example.com/api/items.json'
+    )
+    expect(urlToApiFilePath('https://example.com/api/items?page=2', 'application/json')).toMatch(
+      /^example\.com\/api\/items_[a-z0-9]+\.json$/
+    )
+    expect(urlToApiFilePath('https://example.com/api/notes', 'text/plain')).toBe(
+      'example.com/api/notes.txt'
+    )
+  })
+
+  it('keeps existing file extensions', () => {
+    expect(urlToApiFilePath('https://example.com/api/feed.xml', 'application/xml')).toBe(
+      'example.com/api/feed.xml'
+    )
   })
 })
 

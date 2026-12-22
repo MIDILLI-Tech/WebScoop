@@ -17,12 +17,12 @@ import { FilterEngine, guessResourceType } from './filters'
 import { FileStorage } from './storage'
 import { StateManager } from './state-manager'
 import { RobotsParser } from './robots'
-import { JsRenderer } from './renderer'
+import { JsRenderer, type CapturedApiResponse } from './renderer'
 import { parseHtml } from './parser/html-parser'
 import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
 import { parseSvg } from './parser/svg-parser'
-import { urlToFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
+import { urlToFilePath, urlToApiFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
 import { normalizeDecodedHtml, normalizeTextEncoding } from './text-encoding'
 
 export class Crawler extends EventEmitter {
@@ -372,6 +372,11 @@ export class Crawler extends EventEmitter {
           for (const res of rendered.resources) {
             this.enqueueUrl(res, url, depth, guessResourceType(res))
           }
+
+          // Optionally save XHR/fetch responses as static snapshots
+          if (this.config.captureAjax && rendered.apiResponses.length > 0) {
+            await this.saveCapturedResponses(url, depth, rendered.apiResponses)
+          }
         } else {
           // Fallback to static download
           const result = await this.downloader.download(url, extraHeaders)
@@ -562,6 +567,59 @@ export class Crawler extends EventEmitter {
       this.stats.totalUrls++
       this.emitEvent('url-queued', { url: rawUrl, depth, type })
     }
+  }
+
+  /**
+   * Save XHR/fetch responses (JSON, text, XML) captured while the page ran.
+   * They land next to regular downloads under the mirror's URL structure.
+   */
+  private async saveCapturedResponses(
+    pageUrl: string,
+    depth: number,
+    responses: CapturedApiResponse[]
+  ): Promise<void> {
+    let savedAny = false
+
+    for (const response of responses) {
+      try {
+        if (this.storage.getLocalPath(response.url)) continue
+        if (!this.filter.shouldCrawl(response.url, depth)) continue
+        const contentType = response.contentType || 'application/octet-stream'
+        if (!this.filter.shouldDownloadByMime(contentType)) continue
+
+        const localPath = urlToApiFilePath(response.url, contentType)
+        const buffer = Buffer.from(response.body, 'utf-8')
+        const savedPath = await this.storage.save(localPath, buffer, contentType, response.url)
+        this.storage.register(response.url, savedPath)
+        this.savedContentTypes.set(response.url, contentType)
+
+        this.stateManager.addUrl(this.project.id, response.url, pageUrl, depth)
+        this.stateManager.updateUrlStatus(
+          this.project.id,
+          response.url,
+          'completed',
+          savedPath,
+          contentType,
+          buffer.length
+        )
+
+        this.stats.downloadedUrls++
+        this.stats.filesDownloaded++
+        this.stats.totalBytes += buffer.length
+        const resourceType = guessResourceType(response.url, contentType)
+        const typeStats = this.stats.byType[resourceType] || { count: 0, bytes: 0 }
+        this.stats.byType[resourceType] = {
+          count: typeStats.count + 1,
+          bytes: typeStats.bytes + buffer.length
+        }
+        this.log('info', `Saved AJAX snapshot: ${response.url}`)
+        savedAny = true
+      } catch {
+        // A failed snapshot must never fail the page crawl
+      }
+    }
+
+    if (savedAny) this.emitStats()
   }
 
   private async rewriteAllUrls(): Promise<void> {
