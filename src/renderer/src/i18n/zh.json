@@ -15,6 +15,23 @@
     "noProjectsHint": "点击“新建下载”开始使用",
     "deleteProject": "删除项目"
   },
+  "wizard": {
+    "empty": "空白项目",
+    "emptyHint": "从空白配置开始",
+    "menu": "向导",
+    "menuHint": "回答几个问题并创建就绪的项目",
+    "title": "新建项目向导",
+    "intro": "通过几个简单问题设置下载。之后可在项目配置中更改所有选项。",
+    "scopeTitle": "下载选项",
+    "singlePage": "仅单个页面",
+    "singlePageHint": "下载起始页面及其文件，不跟随其他页面链接。",
+    "images": "下载图片",
+    "imagesHint": "包含照片、图标、徽标和其他图片文件。",
+    "dynamic": "动态内容或单页应用 (SPA)",
+    "dynamicHint": "在 Chrome 中渲染页面并将 XHR/fetch 响应保存为静态文件。速度较慢。",
+    "create": "创建项目",
+    "urlError": "请输入有效的 http:// 或 https:// 网址。"
+  },
   "home": {
     "welcome": "欢迎使用 WebScoop",
     "subtitle": "下载整个网站以便离线浏览",

@@ -15,6 +15,23 @@
     "noProjectsHint": "Click \"New Download\" to get started",
     "deleteProject": "Delete Project"
   },
+  "wizard": {
+    "empty": "Empty Project",
+    "emptyHint": "Start from a blank configuration",
+    "menu": "Wizard",
+    "menuHint": "Answer a few questions and create a ready project",
+    "title": "New Project Wizard",
+    "intro": "A few quick questions set up the download. You can change everything later in the project config.",
+    "scopeTitle": "Download options",
+    "singlePage": "Single page only",
+    "singlePageHint": "Download the start page and its files, without following links to other pages.",
+    "images": "Download images",
+    "imagesHint": "Include photos, icons, logos and other image files.",
+    "dynamic": "Dynamic content or single-page app (SPA)",
+    "dynamicHint": "Renders pages in Chrome and saves XHR/fetch responses as static files. Slower.",
+    "create": "Create Project",
+    "urlError": "Enter a valid http:// or https:// web address."
+  },
   "home": {
     "welcome": "Welcome to WebScoop",
     "subtitle": "Download entire websites for offline browsing",

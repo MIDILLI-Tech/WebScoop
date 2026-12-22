@@ -15,6 +15,23 @@
     "noProjectsHint": "Başlamak için \"Yeni İndirme\"ye tıklayın",
     "deleteProject": "Projeyi Sil"
   },
+  "wizard": {
+    "empty": "Boş Proje",
+    "emptyHint": "Boş yapılandırmayla başla",
+    "menu": "Sihirbaz",
+    "menuHint": "Birkaç soruyu yanıtla ve hazır proje oluştur",
+    "title": "Yeni Proje Sihirbazı",
+    "intro": "İndirmeyi birkaç hızlı soruyla ayarla. Her şeyi daha sonra proje yapılandırmasından değiştirebilirsin.",
+    "scopeTitle": "İndirme seçenekleri",
+    "singlePage": "Yalnızca tek sayfa",
+    "singlePageHint": "Başlangıç sayfasını ve dosyalarını indirir, diğer sayfalara bağlantıları izlemez.",
+    "images": "Görselleri indir",
+    "imagesHint": "Resim, simge, logo ve diğer görsel dosyaları dahil et.",
+    "dynamic": "Değişken içerik veya tek sayfalık uygulama (SPA)",
+    "dynamicHint": "Sayfaları Chrome'da işler ve XHR/fetch yanıtlarını statik dosya olarak kaydeder. Daha yavaştır.",
+    "create": "Proje Oluştur",
+    "urlError": "Geçerli bir http:// veya https:// web adresi gir."
+  },
   "home": {
     "welcome": "WebScoop'a Hoş Geldiniz",
     "subtitle": "Çevrimdışı gezinmek için web sitelerini indirin",

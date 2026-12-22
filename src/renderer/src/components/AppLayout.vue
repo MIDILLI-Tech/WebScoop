@@ -12,15 +12,30 @@
           <img :src="logoUrl" alt="WebScoop" class="app-logo" />
         </div>
 
-        <v-btn
-          color="primary"
-          block
-          prepend-icon="mdi-plus"
-          @click="createNewProject"
-          class="mb-3"
-        >
-          {{ t('sidebar.newProject') }}
-        </v-btn>
+        <v-menu location="bottom start" offset="6">
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              color="primary"
+              block
+              prepend-icon="mdi-plus"
+              append-icon="mdi-menu-down"
+              v-bind="menuProps"
+              class="mb-3"
+            >
+              {{ t('sidebar.newProject') }}
+            </v-btn>
+          </template>
+          <v-list density="compact" min-width="250">
+            <v-list-item prepend-icon="mdi-file-document-outline" @click="createNewProject">
+              <v-list-item-title>{{ t('wizard.empty') }}</v-list-item-title>
+              <v-list-item-subtitle>{{ t('wizard.emptyHint') }}</v-list-item-subtitle>
+            </v-list-item>
+            <v-list-item prepend-icon="mdi-auto-fix" @click="wizardOpen = true">
+              <v-list-item-title>{{ t('wizard.menu') }}</v-list-item-title>
+              <v-list-item-subtitle>{{ t('wizard.menuHint') }}</v-list-item-subtitle>
+            </v-list-item>
+          </v-list>
+        </v-menu>
       </div>
 
       <Sidebar />
@@ -50,6 +65,8 @@
       <router-view />
     </v-main>
   </v-layout>
+
+  <NewProjectWizard v-model="wizardOpen" />
 </template>
 
 <script setup lang="ts">
@@ -58,6 +75,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import Sidebar from './Sidebar.vue'
+import NewProjectWizard from './NewProjectWizard.vue'
 import logoUrl from '../assets/webscoop.png'
 
 const { t } = useI18n()
@@ -65,6 +83,7 @@ const router = useRouter()
 const route = useRoute()
 const projectStore = useProjectStore()
 const drawer = ref(true)
+const wizardOpen = ref(false)
 
 async function createNewProject(): Promise<void> {
   try {

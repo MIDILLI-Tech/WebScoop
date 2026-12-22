@@ -15,6 +15,23 @@
     "noProjectsHint": "Haz clic en \"Nueva descarga\" para empezar",
     "deleteProject": "Eliminar proyecto"
   },
+  "wizard": {
+    "empty": "Proyecto vacío",
+    "emptyHint": "Empezar con una configuración en blanco",
+    "menu": "Asistente",
+    "menuHint": "Responde unas preguntas y crea un proyecto listo",
+    "title": "Asistente de nuevo proyecto",
+    "intro": "Unas preguntas rápidas configuran la descarga. Puedes cambiar todo más tarde en la configuración del proyecto.",
+    "scopeTitle": "Opciones de descarga",
+    "singlePage": "Solo una página",
+    "singlePageHint": "Descarga la página inicial y sus archivos sin seguir enlaces a otras páginas.",
+    "images": "Descargar imágenes",
+    "imagesHint": "Incluye fotos, iconos, logotipos y otros archivos de imagen.",
+    "dynamic": "Contenido dinámico o aplicación de una sola página (SPA)",
+    "dynamicHint": "Renderiza las páginas en Chrome y guarda respuestas XHR/fetch como archivos estáticos. Más lento.",
+    "create": "Crear proyecto",
+    "urlError": "Introduce una dirección web válida http:// o https://."
+  },
   "home": {
     "welcome": "Bienvenido a WebScoop",
     "subtitle": "Descarga sitios web completos para navegar sin conexión",
