@@ -43,24 +43,33 @@ export const vuetify = createVuetify({
     VBtn: { variant: 'flat', density: 'compact', size: 'small' },
     VTextField: { variant: 'outlined', density: 'compact' },
     VSelect: { variant: 'outlined', density: 'compact' },
-    VSwitch: { color: 'primary', density: 'compact' },
+    VSwitch: { color: 'primary', density: 'compact', size: 'small' },
     VSlider: { color: 'primary' },
     VCard: { elevation: 0 },
     VList: { density: 'compact' },
     VListItem: { density: 'compact' },
     VChip: { size: 'small' },
-    VAlert: { density: 'compact' }
+    VAlert: { density: 'compact' },
+    VRow: { density: 'compact' }
   }
 })
 
 /**
- * Apply the user's button size preference globally through Vuetify's root
- * defaults, so dialogs and menus (which reset to root defaults) follow it too.
+ * Apply the user's interface size preference globally through Vuetify's root
+ * defaults (so dialogs and menus follow it too) plus a class on <html> for the
+ * CSS density tiers of fields, switches, spacing, etc.
+ * 'large' matches the original/default Vuetify look.
  */
-export function applyButtonSize(pref: 'minimal' | 'compact' | 'large' | undefined): void {
+export function applyUiSize(pref: 'minimal' | 'compact' | 'large' | undefined): void {
+  const level = pref === 'minimal' || pref === 'large' ? pref : 'compact'
+  const size = level === 'minimal' ? 'x-small' : level === 'large' ? 'default' : 'small'
   const root = vuetify.defaults.value as unknown as
     | Record<string, Record<string, unknown>>
     | undefined
-  if (!root?.VBtn) return
-  root.VBtn.size = pref === 'minimal' ? 'x-small' : pref === 'large' ? 'large' : 'small'
+  if (root?.VBtn) root.VBtn.size = size
+  if (root?.VSwitch) root.VSwitch.size = size
+  if (root?.VRow) root.VRow.density = level === 'large' ? 'default' : 'compact'
+  const html = document.documentElement
+  html.classList.remove('ui-minimal', 'ui-compact', 'ui-large')
+  html.classList.add(`ui-${level}`)
 }

@@ -43,6 +43,7 @@ export class Crawler extends EventEmitter {
   /** url -> content-type of saved files (tiny; used for post-processing) */
   private savedContentTypes = new Map<string, string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
+  private externalPagesQueued = 0
 
   constructor(project: CrawlProject, stateManager: StateManager) {
     super()
@@ -57,7 +58,8 @@ export class Crawler extends EventEmitter {
       this.config.maxDepth,
       this.config.maxFileSize,
       this.config.domainRestriction,
-      project.url
+      project.url,
+      this.config.maxExternalDepth ?? 0
     )
     this.storage = new FileStorage(project.outputDir)
     this.robots = new RobotsParser()
@@ -553,6 +555,18 @@ export class Crawler extends EventEmitter {
       return
     }
 
+    const external = this.filter.isExternal(rawUrl)
+    const externalPageLimit = this.config.maxExternalPages ?? 0
+    if (
+      type === 'html' &&
+      external &&
+      this.config.domainRestriction === 'any' &&
+      externalPageLimit > 0 &&
+      this.externalPagesQueued >= externalPageLimit
+    ) {
+      return
+    }
+
     const added = this.queue.enqueue({
       url: rawUrl,
       parentUrl,
@@ -563,6 +577,9 @@ export class Crawler extends EventEmitter {
     })
 
     if (added) {
+      if (type === 'html' && external && this.config.domainRestriction === 'any') {
+        this.externalPagesQueued++
+      }
       this.stateManager.addUrl(this.project.id, rawUrl, parentUrl, depth)
       this.stats.totalUrls++
       this.emitEvent('url-queued', { url: rawUrl, depth, type })

@@ -27,10 +27,10 @@
           </v-col>
           <v-col cols="6">
             <v-select
-              v-model="settingsStore.settings.buttonSize"
-              :label="t('settings.buttonSize')"
-              :items="buttonSizes"
-              :hint="t('settings.buttonSizeHint')"
+              v-model="settingsStore.settings.uiSize"
+              :label="t('settings.uiSize')"
+              :items="uiSizes"
+              :hint="t('settings.uiSizeHint')"
               persistent-hint
               prepend-inner-icon="mdi-format-size"
             />
@@ -292,10 +292,10 @@ const themes = [
   { title: t('settings.themeSystem'), value: 'system' }
 ]
 
-const buttonSizes = computed(() => [
-  { title: t('settings.buttonSizeMinimal'), value: 'minimal' },
-  { title: t('settings.buttonSizeCompact'), value: 'compact' },
-  { title: t('settings.buttonSizeLarge'), value: 'large' }
+const uiSizes = computed(() => [
+  { title: t('settings.uiSizeMinimal'), value: 'minimal' },
+  { title: t('settings.uiSizeCompact'), value: 'compact' },
+  { title: t('settings.uiSizeLarge'), value: 'large' }
 ])
 
 function changeLanguage(lang: string): void {

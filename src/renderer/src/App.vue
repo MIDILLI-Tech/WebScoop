@@ -61,7 +61,7 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings-store'
 import { useDownloadStore } from './stores/download-store'
 import { isSupportedLocale } from './i18n'
-import { applyButtonSize } from './plugins/vuetify'
+import { applyUiSize } from './plugins/vuetify'
 import AppLayout from './components/AppLayout.vue'
 
 const { t, locale } = useI18n()
@@ -106,9 +106,9 @@ const themeMode = computed(() => {
   return theme === 'system' ? systemPref.value : theme
 })
 
-// Global button size preference: minimal / compact (default) / large.
+// Global interface size preference: minimal / compact (default) / large.
 watchEffect(() => {
-  applyButtonSize(settingsStore.settings.buttonSize)
+  applyUiSize(settingsStore.settings.uiSize)
 })
 
 let unsubEvent: (() => void) | null = null

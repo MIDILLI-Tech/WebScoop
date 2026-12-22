@@ -22,6 +22,7 @@ export class FilterEngine {
   private maxDepth: number
   private maxFileSize: number
   private domainRestriction: 'same-host' | 'same-domain' | 'any'
+  private maxExternalDepth: number
   private seedHost: string
   private seedDomain: string
 
@@ -30,12 +31,14 @@ export class FilterEngine {
     maxDepth: number,
     maxFileSize: number,
     domainRestriction: 'same-host' | 'same-domain' | 'any',
-    seedUrl: string
+    seedUrl: string,
+    maxExternalDepth = 0
   ) {
     this.config = config
     this.maxDepth = maxDepth
     this.maxFileSize = maxFileSize
     this.domainRestriction = domainRestriction
+    this.maxExternalDepth = maxExternalDepth
 
     const parsed = new URL(seedUrl)
     this.seedHost = parsed.hostname
@@ -57,6 +60,11 @@ export class FilterEngine {
 
     // Domain restriction
     if (!this.isDomainAllowed(parsed.hostname)) return false
+
+    // Separate recursion cap for other domains when following all links
+    if (this.maxExternalDepth > 0 && this.isExternalHost(parsed.hostname) && depth > this.maxExternalDepth) {
+      return false
+    }
 
     // Extension filters
     const ext = extname(parsed.pathname).toLowerCase()
@@ -133,6 +141,19 @@ export class FilterEngine {
   shouldDownloadBySize(size: number): boolean {
     if (this.maxFileSize === 0) return true
     return size <= this.maxFileSize
+  }
+
+  /** True when the host belongs to a different registrable domain than the seed. */
+  isExternal(url: string): boolean {
+    try {
+      return this.isExternalHost(new URL(url).hostname)
+    } catch {
+      return false
+    }
+  }
+
+  private isExternalHost(hostname: string): boolean {
+    return this.extractDomain(hostname) !== this.seedDomain
   }
 
   isDomainAllowed(hostname: string): boolean {

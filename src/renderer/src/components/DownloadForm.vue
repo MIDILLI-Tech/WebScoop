@@ -137,6 +137,28 @@
               :items="domainOptions"
             />
           </v-col>
+          <template v-if="form.config.domainRestriction === 'any'">
+            <v-col cols="3">
+              <v-text-field
+                v-model.number="form.config.maxExternalDepth"
+                :label="t('form.maxExternalDepth')"
+                :hint="t('form.maxExternalDepthHint')"
+                persistent-hint
+                type="number"
+                min="0"
+              />
+            </v-col>
+            <v-col cols="3">
+              <v-text-field
+                v-model.number="form.config.maxExternalPages"
+                :label="t('form.maxExternalPages')"
+                :hint="t('form.maxExternalPagesHint')"
+                persistent-hint
+                type="number"
+                min="0"
+              />
+            </v-col>
+          </template>
           <v-col cols="8">
             <v-text-field v-model="form.config.userAgent" :label="t('form.userAgent')" />
           </v-col>
@@ -408,7 +430,9 @@ const form = ref({
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,
-    domainRestriction: 'same-host' as const,
+    domainRestriction: 'same-host' as 'same-host' | 'same-domain' | 'any',
+    maxExternalDepth: 1,
+    maxExternalPages: 25,
     filters: {
       includePatterns: [] as string[],
       excludePatterns: [] as string[],

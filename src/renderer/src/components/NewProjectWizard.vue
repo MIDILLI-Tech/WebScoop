@@ -44,6 +44,14 @@
           class="mb-2"
         />
         <v-switch
+          v-model="downloadFiles"
+          :label="t('wizard.files')"
+          :hint="t('wizard.filesHint')"
+          persistent-hint
+          color="primary"
+          class="mb-2"
+        />
+        <v-switch
           v-model="dynamicData"
           :label="t('wizard.dynamic')"
           :hint="t('wizard.dynamicHint')"
@@ -51,6 +59,33 @@
           color="primary"
           class="mb-3"
         />
+
+        <v-select
+          v-model="domainRestriction"
+          :label="t('form.domainRestriction')"
+          :items="domainOptions"
+          :hint="t('wizard.domainHint')"
+          persistent-hint
+          class="mb-2"
+        />
+        <div v-if="domainRestriction === 'any'" class="d-flex ga-4 mb-2">
+          <v-text-field
+            v-model.number="maxExternalDepth"
+            :label="t('form.maxExternalDepth')"
+            :hint="t('form.maxExternalDepthHint')"
+            persistent-hint
+            type="number"
+            min="0"
+          />
+          <v-text-field
+            v-model.number="maxExternalPages"
+            :label="t('form.maxExternalPages')"
+            :hint="t('form.maxExternalPagesHint')"
+            persistent-hint
+            type="number"
+            min="0"
+          />
+        </div>
 
         <div class="d-flex align-center mt-8">
           <span class="text-body-2 mr-4" style="min-width: 160px">{{ t('form.concurrency') }}</span>
@@ -96,6 +131,13 @@ import { useProjectStore } from '../stores/project-store'
 import { useSettingsStore } from '../stores/settings-store'
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.avif', '.bmp']
+// Typical downloadable files: archives, documents, installers and disk images.
+const FILE_EXTENSIONS = [
+  '.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz',
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+  '.odt', '.ods', '.odp', '.csv', '.txt', '.rtf', '.epub',
+  '.exe', '.msi', '.dmg', '.pkg', '.deb', '.rpm', '.apk', '.iso'
+]
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
@@ -114,11 +156,21 @@ const url = ref('')
 const name = ref('')
 const singlePage = ref(false)
 const downloadImages = ref(true)
+const downloadFiles = ref(true)
 const dynamicData = ref(false)
+const domainRestriction = ref<'same-host' | 'same-domain' | 'any'>('same-host')
+const maxExternalDepth = ref(1)
+const maxExternalPages = ref(25)
 const concurrency = ref(4)
 const urlError = ref('')
 const createError = ref('')
 const creating = ref(false)
+
+const domainOptions = computed(() => [
+  { title: t('form.sameHost'), value: 'same-host' },
+  { title: t('form.sameDomain'), value: 'same-domain' },
+  { title: t('form.anyDomain'), value: 'any' }
+])
 
 watch(
   () => props.modelValue,
@@ -128,7 +180,11 @@ watch(
     name.value = ''
     singlePage.value = false
     downloadImages.value = true
+    downloadFiles.value = true
     dynamicData.value = false
+    domainRestriction.value = 'same-host'
+    maxExternalDepth.value = 1
+    maxExternalPages.value = 25
     urlError.value = ''
     createError.value = ''
     concurrency.value = settingsStore.settings.defaultConcurrency || 4
@@ -182,12 +238,16 @@ async function createProject(): Promise<void> {
     config.maxDepth = 1
     config.maxPages = 1
   }
-  if (!downloadImages.value) {
+  const excludedExtensions = [
+    ...(downloadImages.value ? [] : IMAGE_EXTENSIONS),
+    ...(downloadFiles.value ? [] : FILE_EXTENSIONS)
+  ]
+  if (excludedExtensions.length > 0) {
     config.filters = {
       includePatterns: [],
       excludePatterns: [],
       includeExtensions: [],
-      excludeExtensions: [...IMAGE_EXTENSIONS],
+      excludeExtensions: excludedExtensions,
       includeMimeTypes: [],
       excludeMimeTypes: []
     }
@@ -195,6 +255,13 @@ async function createProject(): Promise<void> {
   if (dynamicData.value) {
     config.enableJsRendering = true
     config.captureAjax = true
+  }
+  if (domainRestriction.value !== 'same-host') {
+    config.domainRestriction = domainRestriction.value
+  }
+  if (domainRestriction.value === 'any') {
+    config.maxExternalDepth = Math.max(0, Number(maxExternalDepth.value) || 0)
+    config.maxExternalPages = Math.max(0, Number(maxExternalPages.value) || 0)
   }
 
   creating.value = true

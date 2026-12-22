@@ -55,6 +55,15 @@ describe('FilterEngine domain restriction', () => {
     const f = new FilterEngine(config(), 3, 0, 'any', 'https://example.com/')
     expect(f.isDomainAllowed('cdn.other.net')).toBe(true)
   })
+
+  it('caps recursion on other domains when maxExternalDepth is set', () => {
+    const f = new FilterEngine(config(), 10, 0, 'any', 'https://example.com/', 1)
+    expect(f.shouldCrawl('https://other.net/a', 1)).toBe(true)
+    expect(f.shouldCrawl('https://other.net/a', 2)).toBe(false)
+    expect(f.shouldCrawl('https://www.example.com/a', 5)).toBe(true)
+    expect(f.isExternal('https://other.net/a')).toBe(true)
+    expect(f.isExternal('https://www.example.com/a')).toBe(false)
+  })
 })
 
 describe('FilterEngine.shouldCrawl', () => {

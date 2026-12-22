@@ -334,6 +334,8 @@ async function main(): Promise<void> {
       captureAjax: opts.jsRendering && opts.captureAjax,
       ...(chromiumPath ? { chromiumPath } : {}),
       domainRestriction: opts.domain,
+      maxExternalDepth: 1,
+      maxExternalPages: 25,
       filters: {
         includePatterns: [],
         excludePatterns: [],

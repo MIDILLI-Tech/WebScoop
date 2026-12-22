@@ -39,6 +39,8 @@ export interface CrawlConfig {
   captureAjax?: boolean
   chromiumPath?: string
   domainRestriction: 'same-host' | 'same-domain' | 'any'
+  maxExternalDepth: number
+  maxExternalPages: number
   filters: FilterConfig
   auth?: AuthConfig
   proxy?: ProxyConfig
@@ -164,7 +166,7 @@ export interface LogEntry {
 export interface AppSettings {
   language: string
   theme: 'light' | 'dark' | 'system'
-  buttonSize: 'minimal' | 'compact' | 'large'
+  uiSize: 'minimal' | 'compact' | 'large'
   defaultOutputDir: string
   defaultConcurrency: number
   defaultDownloadSpeedLimit: number
@@ -207,6 +209,8 @@ export function defaultCrawlConfig(): CrawlConfig {
     jsRenderWaitTime: 3000,
     captureAjax: false,
     domainRestriction: 'same-host',
+    maxExternalDepth: 1,
+    maxExternalPages: 25,
     filters: {
       includePatterns: [],
       excludePatterns: [],
@@ -236,7 +240,7 @@ export function defaultAppSettings(): AppSettings {
   return {
     language: 'en',
     theme: 'system',
-    buttonSize: 'compact',
+    uiSize: 'compact',
     defaultOutputDir: '',
     defaultConcurrency: 4,
     defaultDownloadSpeedLimit: 0,

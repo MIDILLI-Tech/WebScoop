@@ -78,7 +78,8 @@ body {
   border-radius: 4px !important;    // Less rounded (desktop buttons)
 }
 
-// Button size tiers (Settings → Button Size): minimal / compact / large
+// Button size tiers (Settings → Interface Size): minimal / compact / large.
+// Large maps to Vuetify's default button size = the original desktop look.
 .v-btn:not(.v-btn--icon).v-btn--size-x-small {
   min-height: 22px !important;
   padding: 0 6px !important;
@@ -97,12 +98,6 @@ body {
   font-size: 0.8125rem !important;
 }
 
-.v-btn:not(.v-btn--icon).v-btn--size-large {
-  min-height: 36px !important;
-  padding: 0 14px !important;
-  font-size: 0.875rem !important;
-}
-
 .v-btn--icon.v-btn--size-x-small {
   width: 24px !important;
   height: 24px !important;
@@ -119,9 +114,258 @@ body {
   height: 32px !important;
 }
 
-.v-btn--icon.v-btn--size-large {
-  width: 38px !important;
-  height: 38px !important;
+// Interface density tiers (Settings → Interface Size).
+// large = untouched original Vuetify sizing; compact (default) and minimal shrink
+// fields/dropdowns, switches/checkboxes, cards and spacing utilities.
+html.ui-compact {
+  // Inputs, selects, comboboxes and textareas
+  .v-input--density-compact {
+    --v-input-padding-top: 5px;
+  }
+
+  .v-input .v-field {
+    --v-input-control-height: 34px;
+    --v-field-padding-start: 12px;
+    --v-field-padding-end: 12px;
+    --v-field-padding-bottom: 5px;
+    font-size: 0.875rem;
+  }
+
+  .v-field--prepended {
+    padding-inline-start: 8px;
+  }
+
+  .v-field--appended {
+    padding-inline-end: 8px;
+  }
+
+  .v-field .v-chip {
+    --v-chip-height: 20px;
+  }
+
+  .v-input__details .v-messages__message {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+  }
+
+  // Switches and checkboxes
+  .v-selection-control--density-compact {
+    --v-selection-control-size: 24px;
+  }
+
+  .v-switch .v-label,
+  .v-switch .v-selection-control__description {
+    font-size: 0.8125rem;
+    padding-inline-start: 6px;
+  }
+
+  // Dropdown / menu list items
+  .v-list-item--density-compact {
+    min-height: 32px !important;
+  }
+
+  .v-list-item--density-compact.v-list-item--two-line {
+    min-height: 44px !important;
+  }
+
+  // Cards, containers and tabs
+  .v-container {
+    padding: 12px;
+  }
+
+  .v-card-text {
+    padding: 10px 12px;
+  }
+
+  .v-card-title {
+    padding: 6px 12px;
+    font-size: 1.125rem;
+  }
+
+  .v-card-actions {
+    min-height: 38px;
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .v-card-item {
+    padding: 6px 12px;
+  }
+
+  .v-tabs {
+    --v-tabs-height: 38px;
+  }
+
+  // Spacing utilities
+  .mb-1 { margin-bottom: 2px !important; }
+  .mb-2 { margin-bottom: 6px !important; }
+  .mb-3 { margin-bottom: 8px !important; }
+  .mb-4 { margin-bottom: 10px !important; }
+  .mt-1 { margin-top: 2px !important; }
+  .mt-2 { margin-top: 4px !important; }
+  .mt-3 { margin-top: 8px !important; }
+  .mt-4 { margin-top: 10px !important; }
+  .mt-8 { margin-top: 24px !important; }
+  .mt-n2 { margin-top: -4px !important; }
+  .my-4 { margin-block: 10px !important; }
+  .mr-1 { margin-right: 2px !important; }
+  .mr-2 { margin-right: 4px !important; }
+  .mr-3 { margin-right: 6px !important; }
+  .mr-4 { margin-right: 8px !important; }
+  .ml-1 { margin-left: 2px !important; }
+  .ml-2 { margin-left: 4px !important; }
+  .mx-0 { margin-inline: 0 !important; }
+  .mx-1 { margin-inline: 2px !important; }
+  .mx-2 { margin-inline: 4px !important; }
+  .pa-2 { padding: 6px !important; }
+  .pa-3 { padding: 8px !important; }
+  .pa-4 { padding: 12px !important; }
+  .pa-6 { padding: 16px !important; }
+  .py-1 { padding-block: 2px !important; }
+  .py-2 { padding-block: 4px !important; }
+  .py-4 { padding-block: 10px !important; }
+  .py-6 { padding-block: 14px !important; }
+  .py-8 { padding-block: 20px !important; }
+  .px-3 { padding-inline: 8px !important; }
+  .px-4 { padding-inline: 10px !important; }
+  .px-6 { padding-inline: 14px !important; }
+  .pt-0 { padding-top: 0 !important; }
+  .pt-3 { padding-top: 8px !important; }
+  .pt-4 { padding-top: 10px !important; }
+  .pb-2 { padding-bottom: 4px !important; }
+  .pb-4 { padding-bottom: 8px !important; }
+  .pr-2 { padding-right: 4px !important; }
+  .pl-12 { padding-left: 20px !important; }
+  .ga-2 { gap: 4px !important; }
+  .ga-4 { gap: 8px !important; }
+}
+
+html.ui-minimal {
+  // Inputs, selects, comboboxes and textareas
+  .v-input--density-compact {
+    --v-input-padding-top: 3px;
+  }
+
+  .v-input .v-field {
+    --v-input-control-height: 30px;
+    --v-field-padding-start: 10px;
+    --v-field-padding-end: 10px;
+    --v-field-padding-bottom: 3px;
+    font-size: 0.8125rem;
+  }
+
+  .v-field--prepended {
+    padding-inline-start: 6px;
+  }
+
+  .v-field--appended {
+    padding-inline-end: 6px;
+  }
+
+  .v-field .v-chip {
+    --v-chip-height: 18px;
+  }
+
+  .v-input__details .v-messages__message {
+    font-size: 0.65625rem;
+    line-height: 0.9375rem;
+  }
+
+  // Switches and checkboxes
+  .v-selection-control--density-compact {
+    --v-selection-control-size: 20px;
+  }
+
+  .v-switch .v-label,
+  .v-switch .v-selection-control__description {
+    font-size: 0.75rem;
+    padding-inline-start: 4px;
+  }
+
+  // Dropdown / menu list items
+  .v-list-item--density-compact {
+    min-height: 28px !important;
+  }
+
+  .v-list-item--density-compact.v-list-item--two-line {
+    min-height: 38px !important;
+  }
+
+  // Cards, containers and tabs
+  .v-row.v-row--density-compact {
+    --v-col-gap-x: 6px;
+    --v-col-gap-y: 6px;
+  }
+
+  .v-container {
+    padding: 8px;
+  }
+
+  .v-card-text {
+    padding: 8px 10px;
+  }
+
+  .v-card-title {
+    padding: 4px 10px;
+    font-size: 1rem;
+  }
+
+  .v-card-actions {
+    min-height: 32px;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .v-card-item {
+    padding: 4px 10px;
+  }
+
+  .v-tabs {
+    --v-tabs-height: 32px;
+  }
+
+  // Spacing utilities
+  .mb-1 { margin-bottom: 2px !important; }
+  .mb-2 { margin-bottom: 4px !important; }
+  .mb-3 { margin-bottom: 6px !important; }
+  .mb-4 { margin-bottom: 8px !important; }
+  .mt-1 { margin-top: 2px !important; }
+  .mt-2 { margin-top: 4px !important; }
+  .mt-3 { margin-top: 6px !important; }
+  .mt-4 { margin-top: 8px !important; }
+  .mt-8 { margin-top: 20px !important; }
+  .mt-n2 { margin-top: -2px !important; }
+  .my-4 { margin-block: 8px !important; }
+  .mr-1 { margin-right: 2px !important; }
+  .mr-2 { margin-right: 4px !important; }
+  .mr-3 { margin-right: 4px !important; }
+  .mr-4 { margin-right: 6px !important; }
+  .ml-1 { margin-left: 2px !important; }
+  .ml-2 { margin-left: 4px !important; }
+  .mx-0 { margin-inline: 0 !important; }
+  .mx-1 { margin-inline: 2px !important; }
+  .mx-2 { margin-inline: 4px !important; }
+  .pa-2 { padding: 4px !important; }
+  .pa-3 { padding: 6px !important; }
+  .pa-4 { padding: 8px !important; }
+  .pa-6 { padding: 10px !important; }
+  .py-1 { padding-block: 2px !important; }
+  .py-2 { padding-block: 2px !important; }
+  .py-4 { padding-block: 6px !important; }
+  .py-6 { padding-block: 8px !important; }
+  .py-8 { padding-block: 12px !important; }
+  .px-3 { padding-inline: 6px !important; }
+  .px-4 { padding-inline: 8px !important; }
+  .px-6 { padding-inline: 10px !important; }
+  .pt-0 { padding-top: 0 !important; }
+  .pt-3 { padding-top: 6px !important; }
+  .pt-4 { padding-top: 8px !important; }
+  .pb-2 { padding-bottom: 2px !important; }
+  .pb-4 { padding-bottom: 4px !important; }
+  .pr-2 { padding-right: 2px !important; }
+  .pl-12 { padding-left: 14px !important; }
+  .ga-2 { gap: 4px !important; }
+  .ga-4 { gap: 6px !important; }
 }
 
 .v-btn--icon {
