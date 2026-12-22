@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.95.0] - 2026-12-22
+
+### Added
+- put numeric settings fields four per row and refresh README screenshot
+- compact list items, wizard option layout and tray project controls
+- scale full interface density and add wizard file/domain options
+- add button size setting with compact default
+- add empty or wizard choice when creating a new project
+- add Web App (SPA) preset and screenshot env hooks
+- add optional AJAX response snapshots for SPA rendering
+
+### Fixed
+- use WebScoop notification identity in dev and packaged builds
+- set app name to WebScoop for Windows tray and taskbar
+
 ## [0.60.0] - 2026-12-19
 
 ### Added
