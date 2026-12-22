@@ -1,4 +1,5 @@
 import { ipcMain, app, Notification, type BrowserWindow } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StateManager } from '../../core/state-manager'
 import { Crawler } from '../../core/crawler'
@@ -44,17 +45,29 @@ export function registerCrawlHandlers(
     win.setProgressBar(total > 0 ? done / total : -1)
   }
 
+  /** App icon for notifications in both dev (app path) and packaged (asar unpack) builds. */
+  function getNotificationIcon(): string | undefined {
+    const candidates = [
+      join(app.getAppPath(), 'resources', 'icon.png'),
+      join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.png'),
+      join(process.resourcesPath, 'icon.png')
+    ]
+    return candidates.find((candidate) => existsSync(candidate))
+  }
+
   /** OS notification when a crawl finishes while the user isn't watching. */
   function notifyComplete(projectId: string): void {
     const win = getMainWindow()
     if (win && win.isFocused() && win.isVisible()) return
     const project = stateManager.getProject(projectId)
     const lang = stateManager.getAppSettings().language
+    const icon = getNotificationIcon()
     const notification = new Notification({
       title: 'WebScoop',
       body: mainT(lang, 'notifications.downloadComplete', {
         project: project?.name || projectId
-      })
+      }),
+      ...(icon ? { icon } : {})
     })
     notification.on('click', () => {
       const w = getMainWindow()

@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, net, Tray, Menu, nativeImage } from 'electron'
-import { join, resolve } from 'node:path'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
 import { StateManager } from '../core/state-manager'
 import { Scheduler } from '../core/scheduler'
@@ -400,8 +401,40 @@ function setupAutoUpdate(): void {
   }
 }
 
+const APP_USER_MODEL_ID = 'com.webscoop.app'
+
+/**
+ * Windows links notifications to a Start Menu shortcut that carries the same
+ * AppUserModelID. Installed builds get that shortcut from the installer; for
+ * unpackaged dev runs create it once so notifications use WebScoop's name and
+ * icon instead of falling back to electron.exe ("Electron").
+ */
+function ensureWindowsAppIdentity(): void {
+  if (process.platform !== 'win32') return
+  app.setAppUserModelId(APP_USER_MODEL_ID)
+  if (app.isPackaged) return
+  try {
+    const programs = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    // Nested under a dev folder so an installed WebScoop shortcut is never replaced.
+    const shortcutPath = join(programs, 'WebScoop Dev', 'WebScoop.lnk')
+    if (existsSync(shortcutPath)) return
+    mkdirSync(dirname(shortcutPath), { recursive: true })
+    shell.writeShortcutLink(shortcutPath, 'create', {
+      target: process.execPath,
+      args: `"${app.getAppPath()}"`,
+      cwd: app.getAppPath(),
+      description: 'WebScoop (dev)',
+      icon: join(app.getAppPath(), 'resources', 'icon.ico'),
+      iconIndex: 0,
+      appUserModelId: APP_USER_MODEL_ID
+    })
+  } catch {
+    // Not fatal: notifications still work, but may show Electron branding in dev.
+  }
+}
+
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.webscoop.app')
+  ensureWindowsAppIdentity()
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
