@@ -1,5 +1,5 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, net, Tray, Menu, nativeImage } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
 import { StateManager } from '../core/state-manager'
@@ -9,6 +9,11 @@ import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
 import { registerScheduleHandlers } from './ipc/schedule-handlers'
 import { mainT } from './i18n'
+
+// Isolated profile for automated UI checks and screenshots.
+if (process.env.WEBSCOOP_USER_DATA_DIR) {
+  app.setPath('userData', resolve(process.env.WEBSCOOP_USER_DATA_DIR))
+}
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -323,7 +328,7 @@ function setupAutoUpdate(): void {
     // Expected in dev builds (no app-update.yml) and for unpublished repos.
   })
 
-  if (currentSettings?.checkForUpdates) {
+  if (currentSettings?.checkForUpdates && !process.env.WEBSCOOP_NO_UPDATE_CHECK) {
     autoUpdater.checkForUpdates().catch(() => {})
   }
 }

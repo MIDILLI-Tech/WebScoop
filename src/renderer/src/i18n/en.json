@@ -128,6 +128,7 @@
     "unsavedHint": "Unsaved changes",
     "liveNotice": "Download in progress. Concurrency, request delay and speed limit changes apply live; all other changes are saved for the next download.",
     "presetFullSite": "Full Website",
+    "presetWebApp": "Web App (SPA)",
     "presetImagesOnly": "Images Only",
     "presetSinglePage": "Single Page",
     "presetDocuments": "Documents Only"

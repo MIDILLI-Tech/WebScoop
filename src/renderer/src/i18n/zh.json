@@ -128,6 +128,7 @@
     "unsavedHint": "未保存的更改",
     "liveNotice": "下载进行中。并行下载、请求间隔和速度限制的更改会立即生效；其他更改会保存到下一次下载。",
     "presetFullSite": "完整网站",
+    "presetWebApp": "Web 应用 (SPA)",
     "presetImagesOnly": "仅图片",
     "presetSinglePage": "单页",
     "presetDocuments": "仅文档"

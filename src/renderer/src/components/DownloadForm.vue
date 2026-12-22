@@ -467,6 +467,7 @@ const authOptions = computed(() => [
 
 const presets = computed(() => [
   { key: 'full', label: t('form.presetFullSite') },
+  { key: 'webapp', label: t('form.presetWebApp') },
   { key: 'images', label: t('form.presetImagesOnly') },
   { key: 'single', label: t('form.presetSinglePage') },
   { key: 'docs', label: t('form.presetDocuments') }
@@ -550,6 +551,16 @@ function applyPreset(key: string): void {
     case 'full':
       form.value.config.maxDepth = 10
       form.value.config.maxPages = 0
+      form.value.config.filters.includeExtensions = []
+      form.value.config.filters.excludeExtensions = []
+      break
+    case 'webapp':
+      // Single-page apps: render pages with a real browser and keep XHR/fetch
+      // responses as static snapshots (same scope as a full site mirror).
+      form.value.config.maxDepth = 10
+      form.value.config.maxPages = 0
+      form.value.config.enableJsRendering = true
+      form.value.config.captureAjax = true
       form.value.config.filters.includeExtensions = []
       form.value.config.filters.excludeExtensions = []
       break

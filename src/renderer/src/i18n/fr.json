@@ -128,6 +128,7 @@
     "unsavedHint": "Modifications non enregistrées",
     "liveNotice": "Téléchargement en cours. Les modifications de téléchargements parallèles, de délai entre les requêtes et de limite de vitesse s'appliquent en direct ; les autres modifications sont enregistrées pour le prochain téléchargement.",
     "presetFullSite": "Site web complet",
+    "presetWebApp": "Application web (SPA)",
     "presetImagesOnly": "Images uniquement",
     "presetSinglePage": "Page unique",
     "presetDocuments": "Documents uniquement"

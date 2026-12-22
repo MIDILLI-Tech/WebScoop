@@ -128,6 +128,7 @@
     "unsavedHint": "Nicht gespeicherte Änderungen",
     "liveNotice": "Der Download läuft. Änderungen an Parallel-Downloads, Anfrageverzögerung und Geschwindigkeitslimit gelten sofort; alle anderen Änderungen werden für den nächsten Download gespeichert.",
     "presetFullSite": "Gesamte Website",
+    "presetWebApp": "Web-App (SPA)",
     "presetImagesOnly": "Nur Bilder",
     "presetSinglePage": "Einzelne Seite",
     "presetDocuments": "Nur Dokumente"
