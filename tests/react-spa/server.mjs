@@ -41,10 +41,22 @@ function sendJson(res, payload, delayMs) {
 }
 
 export async function startFixtureServer(port = 0) {
-  const [bundle, indexHtml] = await Promise.all([
+  const [bundle, indexHtml, chunkHtml, entryJs, depJs, lazyJs, pixelSvg] = await Promise.all([
     getBundle(),
-    readFile(path.join(here, 'index.html'), 'utf-8')
+    readFile(path.join(here, 'index.html'), 'utf-8'),
+    readFile(path.join(here, 'chunk.html'), 'utf-8'),
+    readFile(path.join(here, 'modules', 'entry.js'), 'utf-8'),
+    readFile(path.join(here, 'modules', 'dep.js'), 'utf-8'),
+    readFile(path.join(here, 'modules', 'lazy.js'), 'utf-8'),
+    readFile(path.join(here, 'modules', 'pixel.svg'), 'utf-8')
   ])
+
+  const staticFiles = {
+    '/modules/entry.js': { contentType: 'text/javascript; charset=utf-8', body: entryJs },
+    '/modules/dep.js': { contentType: 'text/javascript; charset=utf-8', body: depJs },
+    '/modules/lazy.js': { contentType: 'text/javascript; charset=utf-8', body: lazyJs },
+    '/modules/pixel.svg': { contentType: 'image/svg+xml', body: pixelSvg }
+  }
 
   const server = createServer((req, res) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname
@@ -69,6 +81,23 @@ export async function startFixtureServer(port = 0) {
         'cache-control': 'no-store'
       })
       res.end(bundle)
+      return
+    }
+    if (pathname === '/chunk.html') {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store'
+      })
+      res.end(chunkHtml)
+      return
+    }
+    if (Object.prototype.hasOwnProperty.call(staticFiles, pathname)) {
+      const file = staticFiles[pathname]
+      res.writeHead(200, {
+        'content-type': file.contentType,
+        'cache-control': 'no-store'
+      })
+      res.end(file.body)
       return
     }
     if (pathname === '/robots.txt') {

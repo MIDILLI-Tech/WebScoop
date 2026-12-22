@@ -19,6 +19,7 @@ import { StateManager } from './state-manager'
 import { RobotsParser } from './robots'
 import { JsRenderer, type CapturedApiResponse, type RenderResult } from './renderer'
 import { injectAjaxBridge, type AjaxBridgeEntry } from './ajax-bridge'
+import { inlineHtmlModuleScripts, type LocalModule } from './module-inliner'
 import { parseHtml } from './parser/html-parser'
 import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
@@ -683,10 +684,78 @@ export class Crawler extends EventEmitter {
     this.log('info', 'Rewriting URLs for offline browsing...')
     const lookup = (url: string): string | null => this.storage.getLocalPath(url)
     const { readFile } = await import('node:fs/promises')
-    const { join } = await import('node:path')
+    const { readFileSync } = await import('node:fs')
+    const { join, posix } = await import('node:path')
+
+    const mappings = this.storage.getAllMappings()
+    const urlByLocalPath = new Map<string, string>()
+    for (const [mappedUrl, localPath] of mappings) {
+      if (!urlByLocalPath.has(localPath)) urlByLocalPath.set(localPath, mappedUrl)
+    }
+
+    // Load a saved JS module by its original URL (used by the ES-module inliner).
+    const loadModule = (moduleUrl: string): LocalModule | null => {
+      const localPath = this.storage.getLocalPath(moduleUrl)
+      if (!localPath) return null
+      const mime = (this.savedContentTypes.get(moduleUrl) || '').toLowerCase()
+      const isJs =
+        mime.includes('javascript') || mime.includes('ecmascript') || /\.m?js$/i.test(localPath)
+      if (!isJs) return null
+      try {
+        return {
+          url: moduleUrl,
+          code: readFileSync(join(this.storage.root, localPath), 'utf-8')
+        }
+      } catch {
+        return null
+      }
+    }
+
+    // Resolve a rewritten relative <script src> back to a saved local module.
+    const resolveScriptSrc = (pageLocalPath: string, src: string): LocalModule | null => {
+      const cleaned = src.trim()
+      if (!cleaned) return null
+      if (/^[a-z][a-z0-9+.-]*:/i.test(cleaned) || cleaned.startsWith('//')) return null
+      let pathOnly = cleaned.split('#')[0].split('?')[0]
+      try {
+        pathOnly = decodeURIComponent(pathOnly)
+      } catch { /* keep raw path */ }
+      if (!pathOnly || pathOnly.startsWith('/')) return null
+      const localPath = posix.normalize(
+        posix.join(posix.dirname(pageLocalPath.replace(/\\/g, '/')), pathOnly)
+      )
+      if (localPath === '..' || localPath.startsWith('../') || localPath.startsWith('/')) {
+        return null
+      }
+      const originalUrl = urlByLocalPath.get(localPath)
+      if (!originalUrl) return null
+      return loadModule(originalUrl)
+    }
+
+    // Offline URL expression for import.meta.url inside inlined modules.
+    // Relative paths are resolved at runtime from the saved HTML file URL,
+    // so the mirror keeps working if the output folder is moved.
+    const moduleUrlExpression = (pageLocalPath: string, moduleUrl: string): string | null => {
+      const moduleLocalPath = this.storage.getLocalPath(moduleUrl)
+      if (!moduleLocalPath) return null
+      const normPage = pageLocalPath.replace(/\\/g, '/')
+      const normModule = moduleLocalPath.replace(/\\/g, '/')
+      // Inline modules already use the document URL; leave them unchanged.
+      if (normModule === normPage) return null
+      const relative = posix.relative(posix.dirname(normPage), normModule)
+      if (!relative) return null
+      const encoded = relative
+        .split('/')
+        .map((segment) => encodeURIComponent(segment))
+        .join('/')
+      return `new URL(${JSON.stringify(encoded)}, document.URL).href`
+    }
 
     let rewrittenCount = 0
-    for (const [url, localPath] of this.storage.getAllMappings()) {
+    let inlinedModuleScripts = 0
+    let skippedModuleScripts = 0
+
+    for (const [url, localPath] of mappings) {
       const mime = this.savedContentTypes.get(url) || ''
       const isHtml = mime.includes('html') || /\.x?html?$/i.test(localPath)
       const isCss = mime.includes('css') || /\.css$/i.test(localPath)
@@ -696,11 +765,23 @@ export class Crawler extends EventEmitter {
         // Mappings store output-root-relative paths; resolve before reading.
         const absoluteFile = join(this.storage.root, localPath)
         const content = await readFile(absoluteFile, 'utf-8')
-        const rewritten = isHtml
+        let rewritten = isHtml
           ? rewriteHtml(content, url, lookup)
           : rewriteCss(content, url, lookup)
 
-        if (rewritten !== null && rewritten !== content) {
+        if (isHtml) {
+          const inlined = inlineHtmlModuleScripts(rewritten, {
+            pageUrl: url,
+            resolveScriptSrc: (src) => resolveScriptSrc(localPath, src),
+            loadModule,
+            moduleUrlExpression: (moduleUrl) => moduleUrlExpression(localPath, moduleUrl)
+          })
+          rewritten = inlined.html
+          inlinedModuleScripts += inlined.inlined
+          skippedModuleScripts += inlined.skipped
+        }
+
+        if (rewritten !== content) {
           await this.storage.save(localPath, Buffer.from(rewritten, 'utf-8'))
           rewrittenCount++
         }
@@ -710,6 +791,12 @@ export class Crawler extends EventEmitter {
     // Free memory
     this.savedContentTypes.clear()
     this.log('info', `URL rewriting complete (${rewrittenCount} files updated)`)
+    if (inlinedModuleScripts > 0) {
+      this.log('info', `Inlined ${inlinedModuleScripts} module script(s) for offline file:// use`)
+    }
+    if (skippedModuleScripts > 0) {
+      this.log('warn', `${skippedModuleScripts} module script(s) kept external (circular imports or too large)`)
+    }
   }
 
   /** Count a failed JS render and log it (capped to avoid flooding). */

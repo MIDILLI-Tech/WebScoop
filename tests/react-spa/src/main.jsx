@@ -36,6 +36,7 @@ function HomePage() {
         if (!active) return
         setItems(itemsData.items)
         setStats(statsData)
+        window.__fixtureFetched = itemsData.items.length
       })
       .catch((err) => {
         if (active) setError(String(err))
@@ -50,6 +51,9 @@ function HomePage() {
       <h1>React SPA fixture — Home</h1>
       <p>Rendered by React in the browser. This text only exists after JavaScript runs.</p>
       {error && <p role="alert">Error: {error}</p>}
+      <p>
+        <a href="/chunk.html">Module graph test page</a>
+      </p>
       <h2>Items loaded from /api/items</h2>
       {items ? (
         <ul>
@@ -83,6 +87,10 @@ function AboutPage() {
 
 function App() {
   const [pathname, setPathname] = useState(window.location.pathname)
+
+  useEffect(() => {
+    window.__fixtureMounted = true
+  }, [])
 
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname)

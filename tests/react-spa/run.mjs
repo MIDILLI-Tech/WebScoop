@@ -88,8 +88,11 @@ try {
   const hostDir = path.join(outRoot, '127.0.0.1')
   const homeFile = path.join(hostDir, 'index.html')
   const aboutFile = path.join(hostDir, 'about', 'index.html')
+  const chunkFile = path.join(hostDir, 'chunk.html')
+  const pixelFile = path.join(hostDir, 'modules', 'pixel.svg')
   const homeHtml = existsSync(homeFile) ? readFileSync(homeFile, 'utf-8') : ''
   const aboutHtml = existsSync(aboutFile) ? readFileSync(aboutFile, 'utf-8') : ''
+  const chunkHtml = existsSync(chunkFile) ? readFileSync(chunkFile, 'utf-8') : ''
 
   check('Home page was saved', existsSync(homeFile), homeFile)
   check('Home HTML contains React-rendered heading', homeHtml.includes('React SPA fixture — Home'))
@@ -110,6 +113,29 @@ try {
     homeHtml.includes('about/index.html')
   )
   check('Home HTML contains the offline AJAX bridge', homeHtml.includes('__webscoop_ajax_bridge'))
+  check(
+    'Home module script was inlined for file:// use',
+    homeHtml.includes('data:text/javascript;base64,') || !/<script[^>]+type=["']module["'][^>]+src=/i.test(homeHtml) && homeHtml.includes('<script type="module">'),
+    homeFile
+  )
+  check(
+    'Module graph page was saved',
+    existsSync(chunkFile),
+    chunkFile
+  )
+  check(
+    'Module graph page inlines its module scripts and drops modulepreload',
+    chunkHtml.includes('data:text/javascript;base64,') &&
+      !/<script[^>]+type=["']module["'][^>]+src=/i.test(chunkHtml) &&
+      !/rel=["']?modulepreload/i.test(chunkHtml),
+    chunkFile
+  )
+  check(
+    'Module graph page rewrites import.meta.url to local module URLs',
+    chunkHtml.includes('document.URL') && !chunkHtml.includes('import.meta.url'),
+    chunkFile
+  )
+  check('Relative module asset was saved', existsSync(pixelFile), pixelFile)
 
   const jsonFiles = findFiles(hostDir, '.json')
   const itemsSnapshot = jsonFiles.find((file) => readFileSync(file, 'utf-8').includes('Alpha Widget'))
@@ -122,7 +148,8 @@ try {
     '--import',
     'tsx',
     path.join(repoRoot, 'tests', 'react-spa', 'offline-check.ts'),
-    homeFile
+    homeFile,
+    chunkFile
   ])
   if (offline.stdout) console.log(offline.stdout.trim())
   if (offline.stderr) console.error(offline.stderr.trim())

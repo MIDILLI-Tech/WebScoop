@@ -54,6 +54,26 @@ export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {
     if (isLikelyAsset(match[1])) add(match[1])
   }
 
+  // Pattern 7: ES module imports/exports and literal dynamic imports
+  // (covers module specifiers with query strings that the asset patterns miss).
+  const moduleSpecifierPatterns = [
+    /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*["']([^"'\n]+)["']/g,
+    /(?<![\w$.])import\s*["']([^"'\n]+)["']/g,
+    /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g,
+    /(?<![\w$.])import\s*\(\s*["']([^"'\n]+)["']\s*\)/g
+  ]
+  for (const pattern of moduleSpecifierPatterns) {
+    for (const match of source.matchAll(pattern)) {
+      const spec = match[1].trim()
+      const urlLike =
+        spec.startsWith('./') ||
+        spec.startsWith('../') ||
+        spec.startsWith('/') ||
+        /^https?:\/\//i.test(spec)
+      if (urlLike) add(spec)
+    }
+  }
+
   return urls
 
   function add(rawUrl: string): void {
@@ -84,11 +104,12 @@ function isLikelyAsset(path: string): boolean {
 }
 
 function guessType(url: string): DiscoveredUrl['type'] {
-  if (/\.(html?|php|asp)$/i.test(url)) return 'html'
-  if (/\.css$/i.test(url)) return 'css'
-  if (/\.(js|mjs|cjs)$/i.test(url)) return 'js'
-  if (/\.(png|jpe?g|gif|svg|webp|ico|avif|bmp)$/i.test(url)) return 'image'
-  if (/\.(woff2?|ttf|otf|eot)$/i.test(url)) return 'font'
-  if (/\.(mp[34]|webm|ogg|wav|flac)$/i.test(url)) return 'media'
+  const path = url.split(/[?#]/)[0]
+  if (/\.(html?|php|asp)$/i.test(path)) return 'html'
+  if (/\.css$/i.test(path)) return 'css'
+  if (/\.(js|mjs|cjs)$/i.test(path)) return 'js'
+  if (/\.(png|jpe?g|gif|svg|webp|ico|avif|bmp)$/i.test(path)) return 'image'
+  if (/\.(woff2?|ttf|otf|eot)$/i.test(path)) return 'font'
+  if (/\.(mp[34]|webm|ogg|wav|flac)$/i.test(path)) return 'media'
   return 'other'
 }
