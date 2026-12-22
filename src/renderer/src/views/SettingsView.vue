@@ -77,7 +77,7 @@
               </span>
             </div>
           </v-col>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field
               v-model.number="settingsStore.settings.defaultRequestDelay"
               :label="t('settings.defaultRequestDelay')"
@@ -88,7 +88,7 @@
               suffix="ms"
             />
           </v-col>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field
               v-model.number="settingsStore.settings.defaultDownloadSpeedLimit"
               :label="t('settings.defaultDownloadSpeedLimit')"
@@ -225,10 +225,10 @@
             />
           </v-col>
           <template v-if="settingsStore.settings.proxyEnabled">
-            <v-col cols="8">
+            <v-col cols="8" sm="9">
               <v-text-field v-model="settingsStore.settings.proxyHost" :label="t('settings.proxyHost')" placeholder="proxy.example.com" />
             </v-col>
-            <v-col cols="4">
+            <v-col cols="4" sm="3">
               <v-text-field v-model.number="settingsStore.settings.proxyPort" :label="t('settings.proxyPort')" type="number" placeholder="8080" />
             </v-col>
             <v-col cols="6">

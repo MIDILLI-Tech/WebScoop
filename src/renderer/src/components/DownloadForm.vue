@@ -92,13 +92,19 @@
       <!-- General Tab -->
       <v-window-item value="general" class="pt-3">
         <v-row>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field v-model.number="form.config.maxDepth" :label="t('form.maxDepth')" :hint="t('form.maxDepthHint')" persistent-hint type="number" min="0" />
           </v-col>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field v-model.number="form.config.maxPages" :label="t('form.maxPages')" :hint="t('form.maxPagesHint')" persistent-hint type="number" min="0" />
           </v-col>
-          <v-col cols="12">
+          <v-col cols="6" sm="3">
+            <v-text-field v-model.number="form.config.timeout" :label="t('form.timeout')" type="number" min="1" suffix="s" />
+          </v-col>
+          <v-col cols="6" sm="3">
+            <v-text-field v-model.number="form.config.maxFileSize" :label="t('form.maxFileSize')" type="number" min="0" suffix="MB" />
+          </v-col>
+          <v-col cols="12" class="pt-5">
             <div class="d-flex align-center">
               <span class="text-body-2 mr-4" style="min-width: 160px">
                 {{ t('form.concurrency') }}
@@ -118,17 +124,17 @@
               </span>
             </div>
           </v-col>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field v-model.number="form.config.requestDelay" :label="t('form.requestDelay')" type="number" min="0" suffix="ms" />
           </v-col>
-          <v-col cols="6">
+          <v-col cols="6" sm="3">
             <v-text-field v-model.number="form.config.downloadSpeedLimit" :label="t('form.downloadSpeedLimit')" type="number" min="0" suffix="KB/s" />
           </v-col>
-          <v-col cols="6">
-            <v-text-field v-model.number="form.config.timeout" :label="t('form.timeout')" type="number" min="1" suffix="s" />
+          <v-col cols="6" sm="3">
+            <v-text-field v-model.number="form.config.retries" :label="t('form.retries')" type="number" min="0" max="10" />
           </v-col>
-          <v-col cols="6">
-            <v-text-field v-model.number="form.config.maxFileSize" :label="t('form.maxFileSize')" type="number" min="0" suffix="MB" />
+          <v-col cols="6" sm="3">
+            <v-text-field v-model.number="form.config.retryDelay" :label="t('form.retryDelay')" type="number" min="0" suffix="ms" />
           </v-col>
           <v-col cols="6">
             <v-select
@@ -138,7 +144,7 @@
             />
           </v-col>
           <template v-if="form.config.domainRestriction === 'any'">
-            <v-col cols="3">
+            <v-col cols="6" sm="3">
               <v-text-field
                 v-model.number="form.config.maxExternalDepth"
                 :label="t('form.maxExternalDepth')"
@@ -148,7 +154,7 @@
                 min="0"
               />
             </v-col>
-            <v-col cols="3">
+            <v-col cols="6" sm="3">
               <v-text-field
                 v-model.number="form.config.maxExternalPages"
                 :label="t('form.maxExternalPages')"
@@ -159,14 +165,8 @@
               />
             </v-col>
           </template>
-          <v-col cols="8">
+          <v-col cols="12">
             <v-text-field v-model="form.config.userAgent" :label="t('form.userAgent')" />
-          </v-col>
-          <v-col cols="2">
-            <v-text-field v-model.number="form.config.retries" :label="t('form.retries')" type="number" min="0" max="10" />
-          </v-col>
-          <v-col cols="2">
-            <v-text-field v-model.number="form.config.retryDelay" :label="t('form.retryDelay')" type="number" min="0" suffix="ms" />
           </v-col>
           <v-col cols="12" class="pl-12">
             <v-switch
@@ -233,40 +233,44 @@
               color="primary"
             />
           </v-col>
-          <v-col v-if="form.config.enableJsRendering" cols="12">
-            <v-text-field
-              v-model.number="form.config.jsRenderWaitTime"
-              :label="t('form.jsWaitTime')"
-              type="number"
-              min="0"
-              suffix="ms"
-            />
-            <v-switch
-              v-model="form.config.captureAjax"
-              :label="t('form.captureAjax')"
-              :hint="t('form.captureAjaxHint')"
-              persistent-hint
-              color="primary"
-              class="mb-2"
-            />
-            <v-alert
-              v-if="!chromiumDetected"
-              type="warning"
-              density="compact"
-              variant="tonal"
-              class="mt-2"
-            >
-              <div class="d-flex align-center">
-                <span>{{ t('form.chromiumNotFound') }}</span>
-                <v-btn size="small" variant="text" class="ml-2" @click="detectChromium">
-                  {{ t('settings.chromiumDetect') }}
-                </v-btn>
-              </div>
-            </v-alert>
-            <v-alert v-else type="success" density="compact" variant="tonal" class="mt-2">
-              {{ t('form.chromiumDetected', { path: chromiumPath }) }}
-            </v-alert>
-          </v-col>
+          <template v-if="form.config.enableJsRendering">
+            <v-col cols="6" sm="3">
+              <v-text-field
+                v-model.number="form.config.jsRenderWaitTime"
+                :label="t('form.jsWaitTime')"
+                type="number"
+                min="0"
+                suffix="ms"
+              />
+            </v-col>
+            <v-col cols="12">
+              <v-switch
+                v-model="form.config.captureAjax"
+                :label="t('form.captureAjax')"
+                :hint="t('form.captureAjaxHint')"
+                persistent-hint
+                color="primary"
+                class="mb-2"
+              />
+              <v-alert
+                v-if="!chromiumDetected"
+                type="warning"
+                density="compact"
+                variant="tonal"
+                class="mt-2"
+              >
+                <div class="d-flex align-center">
+                  <span>{{ t('form.chromiumNotFound') }}</span>
+                  <v-btn size="small" variant="text" class="ml-2" @click="detectChromium">
+                    {{ t('settings.chromiumDetect') }}
+                  </v-btn>
+                </div>
+              </v-alert>
+              <v-alert v-else type="success" density="compact" variant="tonal" class="mt-2">
+                {{ t('form.chromiumDetected', { path: chromiumPath }) }}
+              </v-alert>
+            </v-col>
+          </template>
         </v-row>
       </v-window-item>
 

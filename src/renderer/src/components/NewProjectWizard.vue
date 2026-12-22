@@ -74,24 +74,28 @@
           persistent-hint
           class="mt-4 pt-2 mb-2"
         />
-        <div v-if="domainRestriction === 'any'" class="d-flex ga-4 mb-2">
-          <v-text-field
-            v-model.number="maxExternalDepth"
-            :label="t('form.maxExternalDepth')"
-            :hint="t('form.maxExternalDepthHint')"
-            persistent-hint
-            type="number"
-            min="0"
-          />
-          <v-text-field
-            v-model.number="maxExternalPages"
-            :label="t('form.maxExternalPages')"
-            :hint="t('form.maxExternalPagesHint')"
-            persistent-hint
-            type="number"
-            min="0"
-          />
-        </div>
+        <v-row v-if="domainRestriction === 'any'" class="mb-2">
+          <v-col cols="6">
+            <v-text-field
+              v-model.number="maxExternalDepth"
+              :label="t('form.maxExternalDepth')"
+              :hint="t('form.maxExternalDepthHint')"
+              persistent-hint
+              type="number"
+              min="0"
+            />
+          </v-col>
+          <v-col cols="6">
+            <v-text-field
+              v-model.number="maxExternalPages"
+              :label="t('form.maxExternalPages')"
+              :hint="t('form.maxExternalPagesHint')"
+              persistent-hint
+              type="number"
+              min="0"
+            />
+          </v-col>
+        </v-row>
 
         <div class="d-flex align-center mt-8">
           <span class="text-body-2 mr-4" style="min-width: 160px">{{ t('form.concurrency') }}</span>
