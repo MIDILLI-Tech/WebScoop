@@ -164,6 +164,7 @@ export interface LogEntry {
 export interface AppSettings {
   language: string
   theme: 'light' | 'dark' | 'system'
+  buttonSize: 'minimal' | 'compact' | 'large'
   defaultOutputDir: string
   defaultConcurrency: number
   defaultDownloadSpeedLimit: number
@@ -235,6 +236,7 @@ export function defaultAppSettings(): AppSettings {
   return {
     language: 'en',
     theme: 'system',
+    buttonSize: 'compact',
     defaultOutputDir: '',
     defaultConcurrency: 4,
     defaultDownloadSpeedLimit: 0,

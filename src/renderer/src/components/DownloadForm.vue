@@ -311,7 +311,6 @@
       <v-btn
         v-if="!crawlActive"
         color="primary"
-        size="large"
         prepend-icon="mdi-download"
         :loading="saving"
         :disabled="!urlValid"
@@ -321,7 +320,6 @@
       </v-btn>
       <v-btn
         variant="outlined"
-        size="large"
         :loading="saving"
         :disabled="!urlValid || !isDirty"
         @click="saveProject"

@@ -56,11 +56,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings-store'
 import { useDownloadStore } from './stores/download-store'
 import { isSupportedLocale } from './i18n'
+import { applyButtonSize } from './plugins/vuetify'
 import AppLayout from './components/AppLayout.vue'
 
 const { t, locale } = useI18n()
@@ -103,6 +104,11 @@ function onSystemThemeChange(e: MediaQueryListEvent): void {
 const themeMode = computed(() => {
   const theme = settingsStore.settings.theme
   return theme === 'system' ? systemPref.value : theme
+})
+
+// Global button size preference: minimal / compact (default) / large.
+watchEffect(() => {
+  applyButtonSize(settingsStore.settings.buttonSize)
 })
 
 let unsubEvent: (() => void) | null = null

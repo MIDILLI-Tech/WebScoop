@@ -25,6 +25,16 @@
               @update:model-value="changeTheme"
             />
           </v-col>
+          <v-col cols="6">
+            <v-select
+              v-model="settingsStore.settings.buttonSize"
+              :label="t('settings.buttonSize')"
+              :items="buttonSizes"
+              :hint="t('settings.buttonSizeHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-format-size"
+            />
+          </v-col>
         </v-row>
       </v-card-text>
     </v-card>
@@ -234,7 +244,7 @@
 
     <!-- Save -->
     <div class="d-flex justify-end">
-      <v-btn color="primary" size="large" @click="saveSettings" :loading="saving">
+      <v-btn color="primary" @click="saveSettings" :loading="saving">
         {{ t('common.save') }}
       </v-btn>
     </div>
@@ -250,7 +260,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTheme } from 'vuetify'
 import { useSettingsStore } from '../stores/settings-store'
@@ -281,6 +291,12 @@ const themes = [
   { title: t('settings.themeDark'), value: 'dark' },
   { title: t('settings.themeSystem'), value: 'system' }
 ]
+
+const buttonSizes = computed(() => [
+  { title: t('settings.buttonSizeMinimal'), value: 'minimal' },
+  { title: t('settings.buttonSizeCompact'), value: 'compact' },
+  { title: t('settings.buttonSizeLarge'), value: 'large' }
+])
 
 function changeLanguage(lang: string): void {
   locale.value = lang

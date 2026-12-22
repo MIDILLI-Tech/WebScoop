@@ -76,17 +76,52 @@ body {
   letter-spacing: normal !important;
   font-weight: 500 !important;
   border-radius: 4px !important;    // Less rounded (desktop buttons)
-  min-height: 32px !important;
 }
 
-.v-btn--size-default {
+// Button size tiers (Settings → Button Size): minimal / compact / large
+.v-btn:not(.v-btn--icon).v-btn--size-x-small {
+  min-height: 22px !important;
+  padding: 0 6px !important;
+  font-size: 0.6875rem !important;
+}
+
+.v-btn:not(.v-btn--icon).v-btn--size-small {
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  font-size: 0.75rem !important;
+}
+
+.v-btn:not(.v-btn--icon).v-btn--size-default {
+  min-height: 32px !important;
   padding: 0 12px !important;
   font-size: 0.8125rem !important;
 }
 
-.v-btn--size-small {
-  min-height: 26px !important;
-  padding: 0 8px !important;
+.v-btn:not(.v-btn--icon).v-btn--size-large {
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 0.875rem !important;
+}
+
+.v-btn--icon.v-btn--size-x-small {
+  width: 24px !important;
+  height: 24px !important;
+  font-size: 0.875rem !important;
+}
+
+.v-btn--icon.v-btn--size-small {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.v-btn--icon.v-btn--size-default {
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.v-btn--icon.v-btn--size-large {
+  width: 38px !important;
+  height: 38px !important;
 }
 
 .v-btn--icon {

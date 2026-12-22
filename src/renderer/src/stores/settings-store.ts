@@ -4,6 +4,7 @@ import { ref, watch } from 'vue'
 interface AppSettings {
   language: string
   theme: 'light' | 'dark' | 'system'
+  buttonSize: 'minimal' | 'compact' | 'large'
   defaultOutputDir: string
   defaultConcurrency: number
   defaultRequestDelay: number
@@ -27,6 +28,7 @@ interface AppSettings {
 const defaultSettings: AppSettings = {
   language: 'en',
   theme: 'system',
+  buttonSize: 'compact',
   defaultOutputDir: '',
   defaultConcurrency: 4,
   defaultRequestDelay: 100,

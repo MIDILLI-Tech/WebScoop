@@ -40,7 +40,7 @@ export const vuetify = createVuetify({
     }
   },
   defaults: {
-    VBtn: { variant: 'flat', density: 'compact' },
+    VBtn: { variant: 'flat', density: 'compact', size: 'small' },
     VTextField: { variant: 'outlined', density: 'compact' },
     VSelect: { variant: 'outlined', density: 'compact' },
     VSwitch: { color: 'primary', density: 'compact' },
@@ -52,3 +52,15 @@ export const vuetify = createVuetify({
     VAlert: { density: 'compact' }
   }
 })
+
+/**
+ * Apply the user's button size preference globally through Vuetify's root
+ * defaults, so dialogs and menus (which reset to root defaults) follow it too.
+ */
+export function applyButtonSize(pref: 'minimal' | 'compact' | 'large' | undefined): void {
+  const root = vuetify.defaults.value as unknown as
+    | Record<string, Record<string, unknown>>
+    | undefined
+  if (!root?.VBtn) return
+  root.VBtn.size = pref === 'minimal' ? 'x-small' : pref === 'large' ? 'large' : 'small'
+}
