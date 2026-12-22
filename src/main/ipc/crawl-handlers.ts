@@ -6,17 +6,30 @@ import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject, CrawlStats } from '../../core/types'
 import { mainT } from '../i18n'
 
+export interface CrawlHandlerCallbacks {
+  /** Immediate refresh for start/pause/resume/cancel/completion. */
+  onStateChange?: () => void
+  /** Throttled progress signal (stats updates) for tray tooltip percent. */
+  onProgress?: () => void
+}
+
 export interface CrawlHandlerApi {
   launchCrawl: (
     projectId: string
   ) => Promise<{ success: boolean; outputDir?: string; project?: CrawlProject }>
+  getActiveStates: () => Array<{ projectId: string; paused: boolean; percent: number }>
+  getPendingCount: () => number
+  startPending: () => Promise<number>
+  pauseAll: () => number
 }
 
 export function registerCrawlHandlers(
   stateManager: StateManager,
-  getMainWindow: () => BrowserWindow | null
+  getMainWindow: () => BrowserWindow | null,
+  callbacks: CrawlHandlerCallbacks = {}
 ): CrawlHandlerApi {
   const activeCrawlers = new Map<string, Crawler>()
+  const notifyStateChange = (): void => callbacks.onStateChange?.()
 
   /** Mirror crawl progress on the taskbar/dock icon. */
   function updateTaskbarProgress(stats: CrawlStats): void {
@@ -103,6 +116,7 @@ export function registerCrawlHandlers(
 
     const crawler = new Crawler(project, stateManager)
     activeCrawlers.set(projectId, crawler)
+    notifyStateChange()
 
     // Forward events to renderer (logs are also persisted for the Log tab)
     const mainWindow = getMainWindow()
@@ -110,11 +124,16 @@ export function registerCrawlHandlers(
       mainWindow?.webContents.send('crawl:event', projectId, event)
       if (event.type === 'stats-update') {
         updateTaskbarProgress(event.data as CrawlStats)
+        callbacks.onProgress?.()
       } else if (event.type === 'crawl-complete') {
         mainWindow?.setProgressBar(-1)
         notifyComplete(projectId)
+        notifyStateChange()
       } else if (event.type === 'crawl-error') {
         mainWindow?.setProgressBar(-1)
+        notifyStateChange()
+      } else if (event.type === 'crawl-paused' || event.type === 'crawl-resumed') {
+        notifyStateChange()
       }
     })
     crawler.on('log', (entry) => {
@@ -125,6 +144,7 @@ export function registerCrawlHandlers(
     // Start crawling (async, don't await)
     crawler.start().finally(() => {
       activeCrawlers.delete(projectId)
+      notifyStateChange()
     })
 
     // Return the resolved outputDir so the renderer can update its state —
@@ -140,6 +160,7 @@ export function registerCrawlHandlers(
     if (count > 0) {
       stateManager.updateProject(projectId, { status: 'idle' })
     }
+    notifyStateChange()
     return { success: true, count }
   })
 
@@ -147,6 +168,7 @@ export function registerCrawlHandlers(
     const crawler = activeCrawlers.get(projectId)
     if (!crawler) throw new Error('No active crawl for this project')
     crawler.pause()
+    notifyStateChange()
     return { success: true }
   })
 
@@ -154,6 +176,7 @@ export function registerCrawlHandlers(
     const crawler = activeCrawlers.get(projectId)
     if (!crawler) throw new Error('No active crawl for this project')
     crawler.resume()
+    notifyStateChange()
     return { success: true }
   })
 
@@ -161,6 +184,7 @@ export function registerCrawlHandlers(
     const crawler = activeCrawlers.get(projectId)
     if (!crawler) throw new Error('No active crawl for this project')
     crawler.cancel()
+    notifyStateChange()
     return { success: true }
   })
 
@@ -224,5 +248,68 @@ export function registerCrawlHandlers(
     return captureAuthCookies(loginUrl)
   })
 
-  return { launchCrawl }
+  function getActiveStates(): Array<{ projectId: string; paused: boolean; percent: number }> {
+    return Array.from(activeCrawlers.entries()).map(([projectId, crawler]) => {
+      const stats = crawler.getStats()
+      const total = stats.totalUrls || 0
+      const done = stats.downloadedUrls || 0
+      const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+      return { projectId, paused: crawler.isPaused(), percent }
+    })
+  }
+
+  /** Projects that are paused or have pending URLs left from an earlier run. */
+  function getPendingProjects(): CrawlProject[] {
+    const pending: CrawlProject[] = []
+    for (const project of stateManager.getAllProjects()) {
+      if (project.status === 'paused') {
+        pending.push(project)
+      } else if (project.status === 'idle' && stateManager.getPendingUrls(project.id).length > 0) {
+        pending.push(project)
+      }
+    }
+    return pending
+  }
+
+  async function startPending(): Promise<number> {
+    let started = 0
+    for (const project of getPendingProjects()) {
+      const crawler = activeCrawlers.get(project.id)
+      if (crawler) {
+        if (crawler.isPaused()) {
+          crawler.resume()
+          started++
+        }
+        continue
+      }
+      try {
+        await launchCrawl(project.id)
+        started++
+      } catch {
+        // Skip projects that cannot start (empty or invalid URL)
+      }
+    }
+    notifyStateChange()
+    return started
+  }
+
+  function pauseAll(): number {
+    let paused = 0
+    for (const crawler of activeCrawlers.values()) {
+      if (!crawler.isPaused()) {
+        crawler.pause()
+        paused++
+      }
+    }
+    notifyStateChange()
+    return paused
+  }
+
+  return {
+    launchCrawl,
+    getActiveStates,
+    getPendingCount: () => getPendingProjects().length,
+    startPending,
+    pauseAll
+  }
 }

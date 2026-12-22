@@ -1,0 +1,111 @@
+import type { MenuItemConstructorOptions } from 'electron'
+
+export interface TrayProjectItem {
+  id: string
+  name: string
+  paused: boolean
+  percent: number
+}
+
+export interface TrayState {
+  lang: string
+  projects: TrayProjectItem[]
+  runningCount: number
+  pausedCount: number
+  pendingCount: number
+}
+
+export interface TrayActions {
+  show: () => void
+  quit: () => void
+  startPending: () => void
+  pauseAll: () => void
+}
+
+export type TrayTranslate = (key: string, params?: Record<string, string>) => string
+
+/** Tooltip shown when the cursor rests on the tray icon. */
+export function getTrayTooltip(state: TrayState, t: TrayTranslate): string {
+  const { projects, runningCount, pausedCount } = state
+
+  if (projects.length === 1) {
+    const project = projects[0]
+    return t('tray.tooltipSingle', {
+      project: project.name,
+      status: t(project.paused ? 'tray.paused' : 'tray.running'),
+      percent: String(project.percent)
+    })
+  }
+
+  if (projects.length > 1) {
+    if (runningCount > 0 && pausedCount > 0) {
+      return t('tray.tooltipMixed', {
+        running: String(runningCount),
+        paused: String(pausedCount)
+      })
+    }
+    if (runningCount > 0) {
+      return t('tray.tooltipRunning', { count: String(runningCount) })
+    }
+    if (pausedCount > 0) {
+      return t('tray.tooltipPaused', { count: String(pausedCount) })
+    }
+  }
+
+  return 'WebScoop'
+}
+
+/**
+ * Tray menu: greyed-out summary + per-project status rows, then
+ * "Start pending" and "Pause all" actions that turn on only when useful.
+ */
+export function buildTrayMenuTemplate(
+  state: TrayState,
+  t: TrayTranslate,
+  actions: TrayActions
+): MenuItemConstructorOptions[] {
+  const { projects, runningCount, pausedCount, pendingCount } = state
+  const template: MenuItemConstructorOptions[] = [
+    { label: t('tray.show'), click: actions.show }
+  ]
+
+  if (projects.length > 0) {
+    template.push({ type: 'separator' })
+    let summaryKey = 'tray.summaryPaused'
+    if (runningCount > 0 && pausedCount > 0) summaryKey = 'tray.summaryMixed'
+    else if (runningCount > 0) summaryKey = 'tray.summaryRunning'
+    template.push({
+      label: t(summaryKey, {
+        count: String(runningCount || pausedCount),
+        running: String(runningCount),
+        paused: String(pausedCount)
+      }),
+      enabled: false
+    })
+    for (const project of projects) {
+      template.push({
+        label: t('tray.itemStatus', {
+          project: project.name,
+          status: t(project.paused ? 'tray.paused' : 'tray.running')
+        }),
+        enabled: false
+      })
+    }
+  }
+
+  template.push({ type: 'separator' })
+  template.push({
+    label: t('tray.startPending', { count: String(pendingCount) }),
+    enabled: pendingCount > 0,
+    click: actions.startPending
+  })
+  template.push({
+    label: t('tray.pauseAll', { count: String(runningCount) }),
+    enabled: runningCount > 0,
+    click: actions.pauseAll
+  })
+  template.push({ type: 'separator' })
+  template.push({ label: t('tray.quit'), click: actions.quit })
+
+  return template
+}

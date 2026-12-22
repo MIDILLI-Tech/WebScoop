@@ -293,7 +293,19 @@
   },
   "tray": {
     "show": "显示 WebScoop",
-    "quit": "退出"
+    "quit": "退出",
+    "running": "运行中",
+    "paused": "已暂停",
+    "summaryRunning": "{count} 个正在运行",
+    "summaryPaused": "{count} 个已暂停",
+    "summaryMixed": "{running} 个运行中，{paused} 个已暂停",
+    "itemStatus": "{project} — {status}",
+    "startPending": "开始待处理 ({count})",
+    "pauseAll": "全部暂停 ({count})",
+    "tooltipSingle": "WebScoop — {project}：{status}（{percent}%）",
+    "tooltipRunning": "WebScoop — {count} 个项目正在运行",
+    "tooltipPaused": "WebScoop — {count} 个项目已暂停",
+    "tooltipMixed": "WebScoop — {running} 个运行中，{paused} 个已暂停"
   },
   "notifications": {
     "downloadComplete": "下载完成：{project}"

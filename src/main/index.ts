@@ -9,6 +9,7 @@ import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
 import { registerScheduleHandlers } from './ipc/schedule-handlers'
 import { mainT } from './i18n'
+import { buildTrayMenuTemplate, getTrayTooltip, type TrayState } from './tray'
 
 // Isolated profile for automated UI checks and screenshots.
 if (process.env.WEBSCOOP_USER_DATA_DIR) {
@@ -17,6 +18,7 @@ if (process.env.WEBSCOOP_USER_DATA_DIR) {
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+let trayRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let stateManager: StateManager
 let scheduler: Scheduler
 let crawlApi: CrawlHandlerApi | null = null
@@ -118,28 +120,89 @@ function showMainWindow(): void {
   mainWindow.focus()
 }
 
-function getTrayMenu(): Electron.MenuItemConstructorOptions[] {
+function getTrayState(): TrayState {
   const lang = stateManager?.getAppSettings().language ?? 'en'
+  const active = crawlApi?.getActiveStates() ?? []
+  const activeIds = new Set(active.map((a) => a.projectId))
+  const projects: TrayState['projects'] = []
 
-  return [
-    {
-      label: mainT(lang, 'tray.show'),
-      click: () => showMainWindow()
-    },
-    { type: 'separator' },
-    {
-      label: mainT(lang, 'tray.quit'),
-      click: () => {
-        isQuitting = true
-        app.quit()
-      }
-    }
-  ]
+  for (const state of active) {
+    const project = stateManager.getProject(state.projectId)
+    projects.push({
+      id: state.projectId,
+      name: project?.name || project?.url || state.projectId,
+      paused: state.paused,
+      percent: state.percent
+    })
+  }
+
+  for (const project of stateManager?.getAllProjects() ?? []) {
+    if (activeIds.has(project.id) || project.status !== 'paused') continue
+    const total = project.stats?.totalUrls || 0
+    const done = project.stats?.downloadedUrls || 0
+    projects.push({
+      id: project.id,
+      name: project.name || project.url || project.id,
+      paused: true,
+      percent: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+    })
+  }
+
+  projects.sort((a, b) => Number(a.paused) - Number(b.paused))
+  const runningCount = projects.filter((p) => !p.paused).length
+  return {
+    lang,
+    projects,
+    runningCount,
+    pausedCount: projects.length - runningCount,
+    pendingCount: crawlApi?.getPendingCount() ?? 0
+  }
 }
 
 function refreshTrayMenu(): void {
+  const state = getTrayState()
+  const translate = (key: string, params: Record<string, string> = {}): string =>
+    mainT(state.lang, key, params)
+
+  if (tray) {
+    tray.setToolTip(getTrayTooltip(state, translate))
+    tray.setContextMenu(
+      Menu.buildFromTemplate(
+        buildTrayMenuTemplate(state, translate, {
+          show: () => showMainWindow(),
+          quit: () => {
+            isQuitting = true
+            app.quit()
+          },
+          startPending: () => {
+            if (!crawlApi) return
+            crawlApi.startPending().catch(() => {}).finally(() => refreshTrayMenu())
+          },
+          pauseAll: () => {
+            crawlApi?.pauseAll()
+            refreshTrayMenu()
+          }
+        })
+      )
+    )
+  }
+}
+
+function refreshTrayTooltip(): void {
   if (!tray) return
-  tray.setContextMenu(Menu.buildFromTemplate(getTrayMenu()))
+  const state = getTrayState()
+  const translate = (key: string, params: Record<string, string> = {}): string =>
+    mainT(state.lang, key, params)
+  tray.setToolTip(getTrayTooltip(state, translate))
+}
+
+/** Tooltip percent updates arrive with stats events; throttle them. */
+function scheduleTrayRefresh(): void {
+  if (trayRefreshTimer) return
+  trayRefreshTimer = setTimeout(() => {
+    trayRefreshTimer = null
+    refreshTrayTooltip()
+  }, 1000)
 }
 
 function createTray(): void {
@@ -358,11 +421,19 @@ app.whenReady().then(() => {
 
   // Register all IPC handlers
   registerGlobalHandlers()
-  registerProjectHandlers(stateManager, scheduler, (updated) => {
-    currentSettings = updated
-    refreshTrayMenu()
+  registerProjectHandlers(
+    stateManager,
+    scheduler,
+    (updated) => {
+      currentSettings = updated
+      refreshTrayMenu()
+    },
+    () => refreshTrayMenu()
+  )
+  crawlApi = registerCrawlHandlers(stateManager, () => mainWindow, {
+    onStateChange: () => refreshTrayMenu(),
+    onProgress: () => scheduleTrayRefresh()
   })
-  crawlApi = registerCrawlHandlers(stateManager, () => mainWindow)
   registerScheduleHandlers(stateManager, scheduler)
 
   createWindow()
@@ -401,6 +472,10 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true
+  if (trayRefreshTimer) {
+    clearTimeout(trayRefreshTimer)
+    trayRefreshTimer = null
+  }
 })
 
 app.on('window-all-closed', () => {

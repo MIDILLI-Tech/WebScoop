@@ -8,7 +8,8 @@ import { defaultCrawlConfig, defaultStats, defaultAppSettings } from '../../core
 export function registerProjectHandlers(
   stateManager: StateManager,
   scheduler: Scheduler,
-  onSettingsChanged?: (settings: AppSettings) => void
+  onSettingsChanged?: (settings: AppSettings) => void,
+  onProjectsChanged?: () => void
 ): void {
   // Keep the live Scheduler in sync whenever a project's schedule changes.
   function syncScheduler(project: CrawlProject): void {
@@ -53,7 +54,9 @@ export function registerProjectHandlers(
       createdAt: now,
       updatedAt: now
     }
-    return stateManager.createProject(project)
+    const created = stateManager.createProject(project)
+    onProjectsChanged?.()
+    return created
   })
 
   ipcMain.handle('project:update', (_event, id: string, updates: Partial<CrawlProject>) => {
@@ -62,12 +65,14 @@ export function registerProjectHandlers(
     if (updated && updates.schedule !== undefined) {
       syncScheduler(updated)
     }
+    onProjectsChanged?.()
     return updated
   })
 
   ipcMain.handle('project:delete', (_event, id: string) => {
     scheduler.unscheduleProject(id)
     stateManager.deleteProject(id)
+    onProjectsChanged?.()
   })
 
   ipcMain.handle('settings:get', () => {

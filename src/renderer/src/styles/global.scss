@@ -160,12 +160,39 @@ html.ui-compact {
   }
 
   // Dropdown / menu list items
+  .v-list {
+    padding: 4px 0;
+  }
+
   .v-list-item--density-compact {
     min-height: 32px !important;
+    padding: 2px 12px !important;
   }
 
   .v-list-item--density-compact.v-list-item--two-line {
-    min-height: 44px !important;
+    min-height: 40px !important;
+  }
+
+  .v-list-item-title {
+    font-size: 0.8125rem !important;
+    line-height: 1.15rem !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .v-list-item-subtitle {
+    font-size: 0.6875rem !important;
+    line-height: 0.95rem !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .v-list-item__prepend > .v-icon,
+  .v-list-item__append > .v-icon {
+    font-size: 1.125rem !important;
+  }
+
+  .v-list-item__prepend > .v-icon ~ .v-list-item__spacer,
+  .v-list-item__append > .v-icon ~ .v-list-item__spacer {
+    width: 18px !important;
   }
 
   // Cards, containers and tabs
@@ -283,12 +310,39 @@ html.ui-minimal {
   }
 
   // Dropdown / menu list items
+  .v-list {
+    padding: 2px 0;
+  }
+
   .v-list-item--density-compact {
     min-height: 28px !important;
+    padding: 1px 10px !important;
   }
 
   .v-list-item--density-compact.v-list-item--two-line {
-    min-height: 38px !important;
+    min-height: 34px !important;
+  }
+
+  .v-list-item-title {
+    font-size: 0.75rem !important;
+    line-height: 1.05rem !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .v-list-item-subtitle {
+    font-size: 0.625rem !important;
+    line-height: 0.875rem !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .v-list-item__prepend > .v-icon,
+  .v-list-item__append > .v-icon {
+    font-size: 1rem !important;
+  }
+
+  .v-list-item__prepend > .v-icon ~ .v-list-item__spacer,
+  .v-list-item__append > .v-icon ~ .v-list-item__spacer {
+    width: 14px !important;
   }
 
   // Cards, containers and tabs

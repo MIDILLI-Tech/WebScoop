@@ -293,7 +293,19 @@
   },
   "tray": {
     "show": "Mostrar WebScoop",
-    "quit": "Salir"
+    "quit": "Salir",
+    "running": "En ejecución",
+    "paused": "En pausa",
+    "summaryRunning": "{count} en ejecución",
+    "summaryPaused": "{count} en pausa",
+    "summaryMixed": "{running} en ejecución, {paused} en pausa",
+    "itemStatus": "{project} — {status}",
+    "startPending": "Iniciar pendientes ({count})",
+    "pauseAll": "Pausar todo ({count})",
+    "tooltipSingle": "WebScoop — {project}: {status} ({percent}%)",
+    "tooltipRunning": "WebScoop — {count} proyectos en ejecución",
+    "tooltipPaused": "WebScoop — {count} proyectos en pausa",
+    "tooltipMixed": "WebScoop — {running} en ejecución, {paused} en pausa"
   },
   "notifications": {
     "downloadComplete": "Descarga completada: {project}"

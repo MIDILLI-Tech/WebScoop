@@ -293,7 +293,19 @@
   },
   "tray": {
     "show": "WebScoop’u Göster",
-    "quit": "Çıkış"
+    "quit": "Çıkış",
+    "running": "Çalışıyor",
+    "paused": "Duraklatıldı",
+    "summaryRunning": "{count} proje çalışıyor",
+    "summaryPaused": "{count} proje duraklatıldı",
+    "summaryMixed": "{running} çalışıyor, {paused} duraklatıldı",
+    "itemStatus": "{project} — {status}",
+    "startPending": "Bekleyenleri başlat ({count})",
+    "pauseAll": "Tümünü duraklat ({count})",
+    "tooltipSingle": "WebScoop — {project}: {status} ({percent}%)",
+    "tooltipRunning": "WebScoop — {count} proje çalışıyor",
+    "tooltipPaused": "WebScoop — {count} proje duraklatıldı",
+    "tooltipMixed": "WebScoop — {running} çalışıyor, {paused} duraklatıldı"
   },
   "notifications": {
     "downloadComplete": "İndirme tamamlandı: {project}"

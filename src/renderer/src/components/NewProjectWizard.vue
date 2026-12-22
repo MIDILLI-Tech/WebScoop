@@ -35,22 +35,28 @@
           color="primary"
           class="mb-2"
         />
-        <v-switch
-          v-model="downloadImages"
-          :label="t('wizard.images')"
-          :hint="t('wizard.imagesHint')"
-          persistent-hint
-          color="primary"
-          class="mb-2"
-        />
-        <v-switch
-          v-model="downloadFiles"
-          :label="t('wizard.files')"
-          :hint="t('wizard.filesHint')"
-          persistent-hint
-          color="primary"
-          class="mb-2"
-        />
+        <v-row align="start" class="mb-2">
+          <v-col cols="12" sm="6">
+            <v-switch
+              v-model="downloadImages"
+              :label="t('wizard.images')"
+              :hint="t('wizard.imagesHint')"
+              persistent-hint
+              color="primary"
+              class="mb-0"
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-switch
+              v-model="downloadFiles"
+              :label="t('wizard.files')"
+              :hint="t('wizard.filesHint')"
+              persistent-hint
+              color="primary"
+              class="mb-0"
+            />
+          </v-col>
+        </v-row>
         <v-switch
           v-model="dynamicData"
           :label="t('wizard.dynamic')"
@@ -66,7 +72,7 @@
           :items="domainOptions"
           :hint="t('wizard.domainHint')"
           persistent-hint
-          class="mb-2"
+          class="mt-4 pt-2 mb-2"
         />
         <div v-if="domainRestriction === 'any'" class="d-flex ga-4 mb-2">
           <v-text-field

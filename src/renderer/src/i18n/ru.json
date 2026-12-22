@@ -293,7 +293,19 @@
   },
   "tray": {
     "show": "Показать WebScoop",
-    "quit": "Выход"
+    "quit": "Выход",
+    "running": "Выполняется",
+    "paused": "Приостановлено",
+    "summaryRunning": "Выполняется: {count}",
+    "summaryPaused": "Приостановлено: {count}",
+    "summaryMixed": "Выполняется: {running}, приостановлено: {paused}",
+    "itemStatus": "{project} — {status}",
+    "startPending": "Запустить ожидающие ({count})",
+    "pauseAll": "Приостановить все ({count})",
+    "tooltipSingle": "WebScoop — {project}: {status} ({percent}%)",
+    "tooltipRunning": "WebScoop — выполняется проектов: {count}",
+    "tooltipPaused": "WebScoop — приостановлено проектов: {count}",
+    "tooltipMixed": "WebScoop — выполняется: {running}, приостановлено: {paused}"
   },
   "notifications": {
     "downloadComplete": "Загрузка завершена: {project}"
