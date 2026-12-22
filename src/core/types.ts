@@ -38,6 +38,8 @@ export interface CrawlConfig {
   /** Snapshot XHR/fetch responses as static files (requires JS rendering). */
   captureAjax?: boolean
   chromiumPath?: string
+  /** Disable Chromium's process sandbox (only for root/Docker/restricted Linux). */
+  chromiumNoSandbox?: boolean
   domainRestriction: 'same-host' | 'same-domain' | 'any'
   maxExternalDepth: number
   maxExternalPages: number
@@ -89,6 +91,8 @@ export interface CrawlStats {
   skippedUrls: number
   totalBytes: number
   filesDownloaded: number
+  /** Pages where JS rendering failed and fell back to a static download. */
+  renderFailures?: number
   startTime?: string
   endTime?: string
   duration?: number
@@ -174,6 +178,7 @@ export interface AppSettings {
   defaultMaxDepth: number
   chromiumPath: string
   chromiumInstalled: boolean
+  chromiumNoSandbox: boolean
   respectRobotsTxt: boolean
   proxyEnabled: boolean
   proxyHost: string
@@ -208,6 +213,7 @@ export function defaultCrawlConfig(): CrawlConfig {
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,
+    chromiumNoSandbox: false,
     domainRestriction: 'same-host',
     maxExternalDepth: 1,
     maxExternalPages: 25,
@@ -232,6 +238,7 @@ export function defaultStats(): CrawlStats {
     skippedUrls: 0,
     totalBytes: 0,
     filesDownloaded: 0,
+    renderFailures: 0,
     byType: {}
   }
 }
@@ -248,6 +255,7 @@ export function defaultAppSettings(): AppSettings {
     defaultMaxDepth: 5,
     chromiumPath: '',
     chromiumInstalled: false,
+    chromiumNoSandbox: false,
     respectRobotsTxt: true,
     proxyEnabled: false,
     proxyHost: '',

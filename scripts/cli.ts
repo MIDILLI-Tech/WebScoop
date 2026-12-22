@@ -8,7 +8,8 @@
  *   npm run cli -- https://example.com                      # mirror site (depth 3)
  *   npm run cli -- https://example.com --single             # one page + its assets
  *   npm run cli -- https://example.com --js                 # render JavaScript (SPA)
- *   npm run cli -- https://example.com --js --ajax          # also snapshot AJAX/API responses
+ *   npm run cli -- https://example.com --js --ajax          # also snapshot AJAX/API responses (offline replay)
+ *   npm run cli -- https://example.com --js --no-sandbox    # only if Chromium cannot start with sandbox
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -35,6 +36,7 @@ interface CliOptions {
   jsRendering: boolean
   captureAjax: boolean
   chromiumPath?: string
+  noSandbox: boolean
   ignoreRobots: boolean
   single: boolean
 }
@@ -55,9 +57,12 @@ Options:
       --include-ext <list> Only save these extensions (.html,.png,...)
       --exclude-ext <list> Never save these extensions
       --js                 Render pages with headless Chrome/Chromium
-      --ajax               Snapshot XHR/fetch API responses as static files
-                           (only with --js; useful for single-page apps)
+      --ajax               Snapshot successful (2xx) JSON/text XHR/fetch responses
+                           as static files and replay them in the saved page offline
+                           (first response per URL; only with --js)
       --chromium-path <p>  Explicit browser executable for --js
+      --no-sandbox         Disable Chromium's sandbox (only for root/Docker or
+                           restricted Linux setups where it cannot start)
       --ignore-robots      Do not respect robots.txt (default: respect)
       --single             Single page mode: start page + assets only
   -h, --help               Show this help
@@ -81,6 +86,7 @@ function parseArgs(argv: string[]): CliOptions {
     excludeExt: [],
     jsRendering: false,
     captureAjax: false,
+    noSandbox: false,
     ignoreRobots: false,
     single: false
   }
@@ -151,6 +157,9 @@ function parseArgs(argv: string[]): CliOptions {
         break
       case '--chromium-path':
         opts.chromiumPath = next()
+        break
+      case '--no-sandbox':
+        opts.noSandbox = true
         break
       case '--ignore-robots':
         opts.ignoreRobots = true
@@ -332,6 +341,7 @@ async function main(): Promise<void> {
       enableJsRendering: opts.jsRendering,
       jsRenderWaitTime: 3000,
       captureAjax: opts.jsRendering && opts.captureAjax,
+      chromiumNoSandbox: opts.noSandbox,
       ...(chromiumPath ? { chromiumPath } : {}),
       domainRestriction: opts.domain,
       maxExternalDepth: 1,
@@ -378,6 +388,9 @@ async function main(): Promise<void> {
   console.log(`Output : ${opts.out}`)
   if (opts.captureAjax && !opts.jsRendering) {
     console.warn('Warning: --ajax requires --js; AJAX capture is disabled.')
+  }
+  if (opts.noSandbox) {
+    console.warn('Warning: Chromium sandbox is disabled (--no-sandbox).')
   }
   console.log(`Mode   : ${opts.single ? 'single page' : `mirror (depth ${opts.depth || 'unlimited'})`}${opts.jsRendering ? ' + JS rendering' : ''}${opts.jsRendering && opts.captureAjax ? ' + AJAX snapshots' : ''}`)
 

@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import { buildAjaxBridgeScript, injectAjaxBridge, type AjaxBridgeEntry } from '../ajax-bridge'
+
+const ITEMS: AjaxBridgeEntry = {
+  url: 'https://example.com/api/items',
+  status: 200,
+  contentType: 'application/json; charset=utf-8',
+  body: JSON.stringify({ items: [{ id: 1, name: 'Alpha Widget' }] })
+}
+
+const STATS: AjaxBridgeEntry = {
+  url: 'https://example.com/api/stats?full=1',
+  status: 200,
+  contentType: 'application/json',
+  body: JSON.stringify({ visits: 42 })
+}
+
+function runBridge(
+  script: string,
+  options: { fetch?: (...args: unknown[]) => Promise<unknown> } = {}
+): { win: Record<string, any>; fetchCalls: unknown[][] } {
+  const fetchCalls: unknown[][] = []
+  const originalFetch =
+    options.fetch ||
+    ((...args: unknown[]) => {
+      fetchCalls.push(args)
+      return Promise.resolve({ passthrough: true })
+    })
+
+  class FakeXHR extends EventTarget {
+    sent = false
+    opened = false
+    open(): void {
+      this.opened = true
+    }
+    send(): void {
+      this.sent = true
+    }
+    getResponseHeader(): string | null {
+      return null
+    }
+  }
+
+  const win: Record<string, any> = {
+    fetch: originalFetch,
+    XMLHttpRequest: FakeXHR,
+    location: { href: 'file:///C:/mirror/example.com/index.html' }
+  }
+
+  const fn = new Function('window', 'URL', 'Response', 'Event', 'setTimeout', script)
+  fn(win, URL, Response, Event, setTimeout)
+  return { win, fetchCalls }
+}
+
+describe('AJAX offline bridge', () => {
+  it('returns an empty script when there are no entries', () => {
+    expect(buildAjaxBridgeScript([])).toBe('')
+    expect(injectAjaxBridge('<html><head></head></html>', [])).toBe('<html><head></head></html>')
+  })
+
+  it('injects the script right after <head>', () => {
+    const html = injectAjaxBridge('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>', [ITEMS])
+    expect(html).toMatch(/<head><script id="__webscoop_ajax_bridge">/)
+    expect(html).toContain('Alpha Widget')
+    expect(html.indexOf('__webscoop_ajax_bridge')).toBeLessThan(html.indexOf('</head>'))
+  })
+
+  it('handles documents without a <head> without breaking the doctype', () => {
+    const html = injectAjaxBridge('<!doctype html><body>hi</body>', [ITEMS])
+    expect(html.startsWith('<!doctype html><script id="__webscoop_ajax_bridge">')).toBe(true)
+  })
+
+  it('escapes closing script tags inside captured bodies', () => {
+    const script = buildAjaxBridgeScript([
+      { url: 'https://example.com/api/text', status: 200, contentType: 'text/html', body: '</script><img src=x>' }
+    ])
+    expect(script).not.toContain('</script>')
+    expect(script).toContain('\\u003c/script>')
+  })
+
+  it('answers matching fetch() calls from the snapshot', async () => {
+    const { win, fetchCalls } = runBridge(buildAjaxBridgeScript([ITEMS, STATS]))
+    const res = await win.fetch('/api/items')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(await res.json()).toEqual({ items: [{ id: 1, name: 'Alpha Widget' }] })
+    expect(fetchCalls).toHaveLength(0)
+
+    const query = await win.fetch('/api/stats?full=1')
+    expect(await query.json()).toEqual({ visits: 42 })
+  })
+
+  it('matches full original URLs and ignores hashes', async () => {
+    const { win } = runBridge(buildAjaxBridgeScript([ITEMS]))
+    const res = await win.fetch('https://example.com/api/items#section')
+    expect(await res.json()).toEqual({ items: [{ id: 1, name: 'Alpha Widget' }] })
+  })
+
+  it('passes unmatched and non-GET requests through to the original fetch', async () => {
+    const { win, fetchCalls } = runBridge(buildAjaxBridgeScript([ITEMS]))
+    const miss = await win.fetch('/api/unknown')
+    expect(miss).toEqual({ passthrough: true })
+    const post = await win.fetch('/api/items', { method: 'POST' })
+    expect(post).toEqual({ passthrough: true })
+    expect(fetchCalls).toHaveLength(2)
+  })
+
+  it('answers matching XMLHttpRequest GET calls and passes misses through', async () => {
+    const { win } = runBridge(buildAjaxBridgeScript([STATS]))
+
+    const xhr = new win.XMLHttpRequest()
+    const loaded = new Promise<void>((resolve) => xhr.addEventListener('load', () => resolve()))
+    xhr.open('GET', '/api/stats?full=1')
+    xhr.send()
+    await loaded
+    expect(xhr.status).toBe(200)
+    expect(xhr.responseText).toBe(STATS.body)
+    expect(xhr.getResponseHeader('Content-Type')).toBe('application/json')
+    expect(xhr.sent).toBe(false)
+
+    const miss = new win.XMLHttpRequest()
+    miss.open('GET', '/api/unknown')
+    miss.send()
+    expect(miss.sent).toBe(true)
+  })
+})

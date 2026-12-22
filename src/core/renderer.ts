@@ -8,16 +8,48 @@ export interface CapturedApiResponse {
   body: string
 }
 
+export interface SkippedApiResponses {
+  non2xx: number
+  nonText: number
+  duplicate: number
+}
+
 export interface RenderResult {
   html: string
   resources: string[]
   apiResponses: CapturedApiResponse[]
+  skippedApiResponses: SkippedApiResponses
 }
 
 const COOKIE_ATTRIBUTE = /^(path|domain|expires|max-age|secure|httponly|samesite)$/i
 
+/**
+ * Build the Chromium launch arguments. The browser sandbox stays enabled by
+ * default and is only disabled when the user opts in (root/Docker/restricted
+ * Linux setups where Chromium cannot start with it).
+ */
+export function buildBrowserArgs(config: Pick<CrawlConfig, 'proxy' | 'chromiumNoSandbox'>): string[] {
+  const args = [
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+    '--disable-extensions',
+    '--no-first-run'
+  ]
+
+  if (config.chromiumNoSandbox === true) {
+    args.push('--no-sandbox', '--disable-setuid-sandbox')
+  }
+
+  if (config.proxy?.host) {
+    const protocol = config.proxy.protocol || 'http'
+    args.push(`--proxy-server=${protocol}://${config.proxy.host}:${config.proxy.port}`)
+  }
+
+  return args
+}
+
 /** Only text-like XHR/fetch payloads are worth saving as static snapshots. */
-function isCapturableApiContentType(contentType: string): boolean {
+export function isCapturableApiContentType(contentType: string): boolean {
   const mime = contentType.split(';')[0].trim().toLowerCase()
   if (!mime) return false
   return (
@@ -39,19 +71,7 @@ export class JsRenderer {
   private captureAjax = false
 
   async launch(config: CrawlConfig): Promise<void> {
-    const args = [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--disable-extensions',
-      '--no-first-run'
-    ]
-
-    if (config.proxy?.host) {
-      const protocol = config.proxy.protocol || 'http'
-      args.push(`--proxy-server=${protocol}://${config.proxy.host}:${config.proxy.port}`)
-    }
+    const args = buildBrowserArgs(config)
 
     // Carry the crawl's identity + auth session into the headless browser so
     // login-protected and SPA pages render as the real user sees them.
@@ -65,19 +85,33 @@ export class JsRenderer {
       throw new Error('No Chromium/Chrome installation found. Enable JS rendering in settings with a valid Chromium path.')
     }
 
-    this.browser = await puppeteer.launch({
-      executablePath: this.chromiumPath,
-      headless: true,
-      args
-    })
+    try {
+      this.browser = await puppeteer.launch({
+        executablePath: this.chromiumPath,
+        headless: true,
+        args
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (config.chromiumNoSandbox !== true && /sandbox|running as root|suid/i.test(message)) {
+        throw new Error(
+          `${message} — Chromium's sandbox could not start. If you run as root, in Docker, or on a restricted Linux system, disable the Chromium sandbox in Settings.`,
+          { cause: err }
+        )
+      }
+      throw err
+    }
   }
 
-  async render(url: string, waitTime: number): Promise<RenderResult | null> {
-    if (!this.browser) return null
+  async render(url: string, waitTime: number): Promise<RenderResult> {
+    if (!this.browser) {
+      throw new Error('JS renderer is not started')
+    }
 
     let page: Page | null = null
     const interceptedResources: string[] = []
     const capturedResponses: CapturedApiResponse[] = []
+    const skippedApiResponses: SkippedApiResponses = { non2xx: 0, nonText: 0, duplicate: 0 }
     const seenResponses = new Set<string>()
     const pendingResponseTasks: Promise<void>[] = []
 
@@ -104,11 +138,21 @@ export class JsRenderer {
           const resourceType = res.request().resourceType()
           if (resourceType !== 'xhr' && resourceType !== 'fetch') return
           const responseUrl = res.url()
-          if (!responseUrl || seenResponses.has(responseUrl)) return
+          if (!responseUrl) return
+          if (seenResponses.has(responseUrl)) {
+            skippedApiResponses.duplicate++
+            return
+          }
           const status = res.status()
-          if (status < 200 || status >= 300) return
+          if (status < 200 || status >= 300) {
+            skippedApiResponses.non2xx++
+            return
+          }
           const contentType = res.headers()['content-type'] || ''
-          if (!isCapturableApiContentType(contentType)) return
+          if (!isCapturableApiContentType(contentType)) {
+            skippedApiResponses.nonText++
+            return
+          }
           seenResponses.add(responseUrl)
           pendingResponseTasks.push(
             res
@@ -150,10 +194,9 @@ export class JsRenderer {
       return {
         html,
         resources: [...new Set(interceptedResources)],
-        apiResponses: capturedResponses
+        apiResponses: capturedResponses,
+        skippedApiResponses
       }
-    } catch {
-      return null
     } finally {
       if (page) await page.close().catch(() => {})
     }

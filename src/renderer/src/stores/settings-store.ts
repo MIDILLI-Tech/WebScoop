@@ -13,6 +13,7 @@ interface AppSettings {
   defaultMaxDepth: number
   chromiumPath: string
   chromiumInstalled: boolean
+  chromiumNoSandbox: boolean
   respectRobotsTxt: boolean
   maxLogEntries: number
   minimizeToTray: boolean
@@ -37,6 +38,7 @@ const defaultSettings: AppSettings = {
   defaultMaxDepth: 5,
   chromiumPath: '',
   chromiumInstalled: false,
+  chromiumNoSandbox: false,
   respectRobotsTxt: true,
   maxLogEntries: 10000,
   minimizeToTray: false,

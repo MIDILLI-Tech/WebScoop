@@ -20,7 +20,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **Single Page Download** — Grab just one page with all its dependencies (UI preset or `--single` CLI flag)
 - **CLI Support** — Scriptable downloads from the terminal with the same engine as the desktop app
 - **JavaScript Rendering** — Capture SPA/JS-heavy sites using your installed Chrome/Chromium via Puppeteer Core
-- **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves XHR and fetch responses as static files next to the mirrored pages
+- **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful (2xx) JSON/text XHR and fetch responses (first per URL) as static files and replays them in the saved page offline through a small injected bridge script
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
 - **Crash-Safe** — Progress is persisted per file; after a crash or restart the crawl continues where it left off, and failed files can be retried with one click
@@ -217,7 +217,8 @@ All options:
 | `--domain <mode>` | `same-host` \| `same-domain` \| `any` |
 | `--include-ext`, `--exclude-ext <list>` | Extension filters (`.png,.jpg`) |
 | `--js`, `--chromium-path <p>` | Enable JS rendering with Chrome/Chromium |
-| `--ajax` | Snapshot XHR/fetch API responses as static files (requires `--js`) |
+| `--ajax` | Snapshot successful (2xx) JSON/text XHR/fetch responses (first per URL) and replay them offline in the saved page (requires `--js`) |
+| `--no-sandbox` | Disable Chromium's sandbox (only for root/Docker or restricted Linux setups) |
 | `--ignore-robots` | Ignore robots.txt (default: respect it) |
 | `--single` | Single page mode: start page + assets only |
 
@@ -258,6 +259,7 @@ All three methods are configured per project under **Project Settings → Authen
 ## Troubleshooting
 
 - **"No Chromium installation found" during a crawl** — Set the browser path manually in Settings (section above), make sure JS Rendering is enabled in the project's config, and save before starting.
+- **Chromium sandbox fails to start** — Chromium keeps its sandbox on by default. If Chromium cannot start as root, in Docker, or on a restricted Linux system, enable **Disable Chromium sandbox** in Settings (or pass `--no-sandbox` to the CLI). Only do this on systems you trust.
 - **Tray icon not showing on Linux** — Your desktop environment must support the StatusNotifierItem/AppIndicator protocol (GNOME needs an extension such as AppIndicator support). Without it, closing the window will simply quit the app.
 - **Some pages look broken offline** — Sites loading assets from third-party domains may need *Domain Restriction* set to "Any domain" in the project filters so those assets get mirrored too.
 - **Build fails with a Node version warning** - This project targets Node.js 26 LTS; older versions are unsupported.

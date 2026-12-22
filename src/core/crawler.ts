@@ -17,7 +17,8 @@ import { FilterEngine, guessResourceType } from './filters'
 import { FileStorage } from './storage'
 import { StateManager } from './state-manager'
 import { RobotsParser } from './robots'
-import { JsRenderer, type CapturedApiResponse } from './renderer'
+import { JsRenderer, type CapturedApiResponse, type RenderResult } from './renderer'
+import { injectAjaxBridge, type AjaxBridgeEntry } from './ajax-bridge'
 import { parseHtml } from './parser/html-parser'
 import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
@@ -44,6 +45,10 @@ export class Crawler extends EventEmitter {
   private savedContentTypes = new Map<string, string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
+  /** Captured AJAX snapshots newly written to disk during this crawl. */
+  private ajaxSnapshotsSaved = 0
+  /** Captured XHR/fetch responses that were not saved, by reason. */
+  private ajaxSkipped = { non2xx: 0, nonText: 0, duplicate: 0 }
 
   constructor(project: CrawlProject, stateManager: StateManager) {
     super()
@@ -107,8 +112,12 @@ export class Crawler extends EventEmitter {
         this.renderer = new JsRenderer()
         await this.renderer.launch(this.config)
         this.log('info', 'JS renderer initialized')
+        if (this.config.chromiumNoSandbox === true) {
+          this.log('warn', 'Chromium sandbox is disabled by settings.')
+        }
       } catch (err) {
-        this.log('warn', `JS renderer failed to start: ${err}. Falling back to static crawling.`)
+        const message = err instanceof Error ? err.message : String(err)
+        this.log('warn', `JS renderer failed to start: ${message}. Falling back to static crawling.`)
         this.renderer = null
       }
     }
@@ -208,6 +217,24 @@ export class Crawler extends EventEmitter {
     } else {
       this.updateStatus('completed')
       this.log('info', `Crawl completed: ${this.stats.downloadedUrls} files, ${formatBytes(this.stats.totalBytes)}`)
+    }
+
+    if (!this.cancelled) {
+      const renderFailures = this.stats.renderFailures ?? 0
+      if (renderFailures > 0) {
+        this.log('warn', `JS rendering failed for ${renderFailures} page(s); they were saved as static downloads.`)
+      }
+      if (this.config.captureAjax) {
+        const skipped =
+          this.ajaxSkipped.non2xx + this.ajaxSkipped.nonText + this.ajaxSkipped.duplicate
+        if (this.ajaxSnapshotsSaved > 0 || skipped > 0) {
+          this.log(
+            'info',
+            `AJAX snapshots: ${this.ajaxSnapshotsSaved} saved, ${skipped} skipped ` +
+              `(non-2xx: ${this.ajaxSkipped.non2xx}, non-text: ${this.ajaxSkipped.nonText}, duplicate: ${this.ajaxSkipped.duplicate})`
+          )
+        }
+      }
     }
 
     this.activeDownloads.clear()
@@ -362,50 +389,42 @@ export class Crawler extends EventEmitter {
       }
 
       // Use JS renderer for HTML pages if enabled
+      let rendered: RenderResult | null = null
       if (this.renderer && (type === 'html' || type === 'other')) {
-        const rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
-        if (rendered) {
-          htmlContent = rendered.html
-          buffer = Buffer.from(rendered.html, 'utf-8')
-          contentType = 'text/html'
-          renderedHtml = true
+        try {
+          rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
+        } catch (err) {
+          this.recordRenderFailure(url, err instanceof Error ? err.message : String(err))
+        }
+      }
 
-          // Process dynamically discovered resources
-          for (const res of rendered.resources) {
-            this.enqueueUrl(res, url, depth, guessResourceType(res))
-          }
+      if (rendered) {
+        htmlContent = rendered.html
+        buffer = Buffer.from(rendered.html, 'utf-8')
+        contentType = 'text/html'
+        renderedHtml = true
 
-          // Optionally save XHR/fetch responses as static snapshots
-          if (this.config.captureAjax && rendered.apiResponses.length > 0) {
-            await this.saveCapturedResponses(url, depth, rendered.apiResponses)
-          }
-        } else {
-          // Fallback to static download
-          const result = await this.downloader.download(url, extraHeaders)
-          if (result.notModified) {
-            this.stats.skippedUrls++
-            this.log('debug', `Unchanged (304): ${url}`)
-            this.emitStats()
-            return
-          }
-          if (!result.success) {
-            this.handleFailure(url, result.error || 'Download failed')
-            return
-          }
-          contentType = result.contentType
-          responseHeaders = result.headers
+        // Process dynamically discovered resources
+        for (const res of rendered.resources) {
+          this.enqueueUrl(res, url, depth, guessResourceType(res))
+        }
 
-          // Large binaries stream to disk without touching memory
-          const streamedPath = this.downloader.takeStreamedFile(url)
-          if (streamedPath) {
-            await this.saveStreamedFile(url, streamedPath, contentType, result, responseHeaders)
-            return
-          }
+        // Track skipped XHR/fetch responses for the end-of-crawl summary
+        this.ajaxSkipped.non2xx += rendered.skippedApiResponses?.non2xx ?? 0
+        this.ajaxSkipped.nonText += rendered.skippedApiResponses?.nonText ?? 0
+        this.ajaxSkipped.duplicate += rendered.skippedApiResponses?.duplicate ?? 0
 
-          buffer = await this.downloader.getBuffer(url)
+        // Optionally save XHR/fetch responses as static snapshots and bind
+        // them into the page so the saved copy can replay them offline.
+        if (this.config.captureAjax && rendered.apiResponses.length > 0) {
+          const bridgeEntries = await this.saveCapturedResponses(url, depth, rendered.apiResponses)
+          if (bridgeEntries.length > 0) {
+            htmlContent = injectAjaxBridge(htmlContent, bridgeEntries)
+            buffer = Buffer.from(htmlContent, 'utf-8')
+          }
         }
       } else {
-        // Static download
+        // Static download (also the fallback when JS rendering fails)
         const result = await this.downloader.download(url, extraHeaders)
         if (result.notModified) {
           this.stats.skippedUrls++
@@ -594,16 +613,29 @@ export class Crawler extends EventEmitter {
     pageUrl: string,
     depth: number,
     responses: CapturedApiResponse[]
-  ): Promise<void> {
+  ): Promise<AjaxBridgeEntry[]> {
     let savedAny = false
+    const bridgeEntries: AjaxBridgeEntry[] = []
 
     for (const response of responses) {
-      try {
-        if (this.storage.getLocalPath(response.url)) continue
-        if (!this.filter.shouldCrawl(response.url, depth)) continue
-        const contentType = response.contentType || 'application/octet-stream'
-        if (!this.filter.shouldDownloadByMime(contentType)) continue
+      const contentType = response.contentType || 'application/octet-stream'
 
+      // Already on disk (another page or a previous crawl): still bind the
+      // fresh snapshot into this page so it works offline.
+      if (this.storage.getLocalPath(response.url)) {
+        bridgeEntries.push({
+          url: response.url,
+          status: response.status,
+          contentType,
+          body: response.body
+        })
+        continue
+      }
+
+      if (!this.filter.shouldCrawl(response.url, depth)) continue
+      if (!this.filter.shouldDownloadByMime(contentType)) continue
+
+      try {
         const localPath = urlToApiFilePath(response.url, contentType)
         const buffer = Buffer.from(response.body, 'utf-8')
         const savedPath = await this.storage.save(localPath, buffer, contentType, response.url)
@@ -631,12 +663,20 @@ export class Crawler extends EventEmitter {
         }
         this.log('info', `Saved AJAX snapshot: ${response.url}`)
         savedAny = true
+        this.ajaxSnapshotsSaved++
+        bridgeEntries.push({
+          url: response.url,
+          status: response.status,
+          contentType,
+          body: response.body
+        })
       } catch {
         // A failed snapshot must never fail the page crawl
       }
     }
 
     if (savedAny) this.emitStats()
+    return bridgeEntries
   }
 
   private async rewriteAllUrls(): Promise<void> {
@@ -670,6 +710,16 @@ export class Crawler extends EventEmitter {
     // Free memory
     this.savedContentTypes.clear()
     this.log('info', `URL rewriting complete (${rewrittenCount} files updated)`)
+  }
+
+  /** Count a failed JS render and log it (capped to avoid flooding). */
+  private recordRenderFailure(url: string, error: string): void {
+    this.stats.renderFailures = (this.stats.renderFailures ?? 0) + 1
+    if (this.stats.renderFailures <= 10) {
+      this.log('warn', `JS render failed for ${url}: ${error}. Falling back to static download.`)
+    } else if (this.stats.renderFailures === 11) {
+      this.log('warn', 'Further JS render failures are counted but not logged individually.')
+    }
   }
 
   private handleFailure(url: string, error: string): void {

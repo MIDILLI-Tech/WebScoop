@@ -158,6 +158,15 @@
               {{ t('settings.chromiumNotFound') }}
             </v-alert>
           </v-col>
+          <v-col cols="12" class="pt-0">
+            <v-switch
+              v-model="settingsStore.settings.chromiumNoSandbox"
+              :label="t('settings.chromiumNoSandbox')"
+              :hint="t('settings.chromiumNoSandboxHint')"
+              persistent-hint
+              color="primary"
+            />
+          </v-col>
         </v-row>
       </v-card-text>
     </v-card>

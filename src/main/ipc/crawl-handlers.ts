@@ -110,12 +110,13 @@ export function registerCrawlHandlers(
       project = { ...project, outputDir }
     }
 
-    // Apply global app-settings overrides: saved Chromium path and proxy
+    // Apply global app-settings overrides: saved Chromium path, sandbox opt-out and proxy
     const appSettings = stateManager.getAppSettings()
     const config = { ...project.config }
     if (appSettings.chromiumPath) {
       config.chromiumPath = appSettings.chromiumPath
     }
+    config.chromiumNoSandbox = appSettings.chromiumNoSandbox === true
     if (appSettings.proxyEnabled && appSettings.proxyHost) {
       config.proxy = {
         host: appSettings.proxyHost,

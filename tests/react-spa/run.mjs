@@ -70,6 +70,8 @@ try {
     url,
     '--js',
     '--ajax',
+    ...(process.env.CHROMIUM_PATH ? ['--chromium-path', process.env.CHROMIUM_PATH] : []),
+    ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     '-o',
     outRoot,
     '-d',
@@ -104,16 +106,27 @@ try {
     aboutHtml.includes('About this React SPA fixture'),
     aboutFile
   )
-  check(
-    'Home link to /about was rewritten for offline use',
+    check('Home link to /about was rewritten for offline use',
     homeHtml.includes('about/index.html')
   )
+  check('Home HTML contains the offline AJAX bridge', homeHtml.includes('__webscoop_ajax_bridge'))
 
   const jsonFiles = findFiles(hostDir, '.json')
   const itemsSnapshot = jsonFiles.find((file) => readFileSync(file, 'utf-8').includes('Alpha Widget'))
   const statsSnapshot = jsonFiles.find((file) => readFileSync(file, 'utf-8').includes('"visits"'))
   check('AJAX snapshot for /api/items was saved', Boolean(itemsSnapshot), jsonFiles.join(', '))
   check('AJAX snapshot for /api/stats was saved', Boolean(statsSnapshot), jsonFiles.join(', '))
+
+  console.log('\nChecking offline replay in the saved page...')
+  const offline = await runCli([
+    '--import',
+    'tsx',
+    path.join(repoRoot, 'tests', 'react-spa', 'offline-check.ts'),
+    homeFile
+  ])
+  if (offline.stdout) console.log(offline.stdout.trim())
+  if (offline.stderr) console.error(offline.stderr.trim())
+  check('Offline replay check passes', offline.status === 0, `status ${offline.status}`)
 
   console.log(`\nOutput directory: ${outRoot}${keepOutput ? ' (kept)' : ' (removed)'}`)
 } finally {
