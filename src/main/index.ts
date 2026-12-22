@@ -16,6 +16,10 @@ if (process.env.WEBSCOOP_USER_DATA_DIR) {
   app.setPath('userData', resolve(process.env.WEBSCOOP_USER_DATA_DIR))
 }
 
+// Windows shows the app name for tray entries/tooltips; without this it falls
+// back to "Electron" when running unpackaged.
+app.setName('WebScoop')
+
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let trayRefreshTimer: ReturnType<typeof setTimeout> | null = null
