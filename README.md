@@ -68,7 +68,7 @@ npm run dev
 # Quality checks
 npm run typecheck   # tsc + vue-tsc
 npm run lint        # eslint (flat config)
-npm test            # vitest run — unit tests (queue, filters, url-rewriter)
+npm test            # vitest run — unit tests in src/core/__tests__/
 npm run test:watch  # vitest in watch mode
 
 # Build production bundles into out/ (does NOT create an installer)
@@ -92,6 +92,14 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | `state-manager.test.ts` | Project CRUD, URL lifecycle (pending/completed/failed + retry), ETag/Last-Modified validators, schema migration from older DBs, settings persistence, log storage & pruning |
 | `scheduler.test.ts` | Cron validation, invalid-expression errors, rescheduling, trigger firing, stop/cleanup |
 | `storage.test.ts` | File writing, MIME-based extension fixing (`.php` → `.html`), collision uniquification per owner URL, URL→path mappings, canonical URL matching |
+| `module-inliner.test.ts` | Import rewriting (static, re-export, literal & backtick dynamic imports), `import.meta.url` / `import.meta.resolve()`, root-relative Vite asset rewriting, inlining graphs as `data:` URLs, dynamic-import cycle bridging, runtime `modulepreload` guard injection |
+| `ajax-bridge.test.ts` | Snapshot bridge script generation, injection point, `</script>` escaping, replaying `fetch()` and `XMLHttpRequest` GET calls, pass-through for misses and non-GET requests |
+| `js-parser.test.ts` | ES module import/export and dynamic import discovery, ignoring bare package specifiers |
+| `renderer.test.ts` | Renderer error when not started, browser launch args (sandbox, proxy), capturable API content types |
+| `crawler.test.ts` | Render failure counter and capped warning log |
+| `text-encoding.test.ts` | Legacy charset detection and UTF-8 normalization for HTML/CSS, leaving other bytes untouched |
+
+Integration test: `npm run test:spa` runs the CLI with `--js --ajax` against the fixture server in `tests/react-spa/`, then opens the saved React SPA, module graph and Vite-style cycle pages from `file://` in Chromium. It needs a local Chrome/Chromium (set `CHROMIUM_PATH` or install Chrome/Chromium).
 
 Run everything before opening a PR:
 
