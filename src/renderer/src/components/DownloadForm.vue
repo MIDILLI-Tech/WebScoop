@@ -30,6 +30,7 @@
           v-model="form.name"
           :label="t('project.name')"
           prepend-inner-icon="mdi-label-outline"
+          hide-details
         />
       </v-col>
       <v-col cols="6">
@@ -38,6 +39,7 @@
           :label="t('project.outputDir')"
           prepend-inner-icon="mdi-folder-outline"
           readonly
+          hide-details
           @click="selectBaseDir"
         >
           <template #append-inner>
@@ -45,16 +47,16 @@
           </template>
         </v-text-field>
       </v-col>
-      <v-col v-if="computedOutputDir" cols="12" class="pt-0 mt-n2">
-        <div class="text-caption text-grey-darken-1">
+      <v-col v-if="computedOutputDir" cols="12">
+        <div class="text-caption text-grey-darken-1 d-flex align-center">
           <v-icon icon="mdi-information-outline" size="14" class="mr-1" />
-          {{ t('project.savePath') }}: <strong>{{ computedOutputDir }}</strong>
+          <span>{{ t('project.savePath') }}: <strong>{{ computedOutputDir }}</strong></span>
         </div>
       </v-col>
     </v-row>
 
     <!-- Quick Presets -->
-    <div class="mb-2">
+    <div class="mb-2 mt-2">
       <span class="text-caption text-grey-darken-1">{{ t('form.presets') }}</span>
       <div class="d-flex ga-2 mt-1">
         <v-chip
@@ -168,7 +170,7 @@
           <v-col cols="12">
             <v-text-field v-model="form.config.userAgent" :label="t('form.userAgent')" />
           </v-col>
-          <v-col cols="12" class="pl-12">
+          <v-col cols="12">
             <v-switch
               v-model="form.config.respectRobotsTxt"
               :label="t('form.respectRobots')"
@@ -186,7 +188,7 @@
               {{ t('form.ignoreRobotsWarning') }}
             </v-alert>
           </v-col>
-          <v-col cols="12" class="pl-12">
+          <v-col cols="12">
             <v-switch
               v-model="form.config.exportWarc"
               :label="t('form.warc')"
@@ -232,8 +234,8 @@
 
       <!-- JS Rendering Tab -->
       <v-window-item value="js" class="pt-3">
-        <v-row class="mx-0">
-          <v-col cols="12" class="pl-12">
+        <v-row>
+          <v-col cols="12">
             <v-switch
               v-model="form.config.enableJsRendering"
               :label="t('form.enableJs')"
@@ -314,7 +316,7 @@
           </template>
           <template v-if="authType === 'form-login'">
             <v-col cols="8">
-              <v-text-field v-model="form.config.auth.loginUrl" :label="t('form.loginUrl')" placeholder="https://example.com/login" />
+              <v-text-field v-model="form.config.auth.loginUrl" :label="t('form.loginUrl')" placeholder="https://example.com/login" hide-details />
             </v-col>
             <v-col cols="4" class="d-flex align-center">
               <v-btn color="secondary" prepend-icon="mdi-open-in-new" @click="openLoginWindow">
@@ -438,7 +440,7 @@ const form = ref({
     requestDelay: 100,
     downloadSpeedLimit: 0,
     timeout: 30,
-    userAgent: 'WebScoop/1.0',
+    userAgent: 'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)',
     respectRobotsTxt: true,
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
@@ -788,7 +790,8 @@ watch([
   bottom: 0;
   z-index: 2;
   margin-top: 12px;
-  padding: 10px 0 2px;
+  padding: 6px 0;
+  align-items: center;
   background: rgb(var(--v-theme-surface));
   border-top: 1px solid rgba(var(--v-theme-on-surface), 0.12);
 }

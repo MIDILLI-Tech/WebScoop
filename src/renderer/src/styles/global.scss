@@ -426,6 +426,58 @@ html.ui-minimal {
   border-radius: 4px !important;
 }
 
+// Vuetify 3 typography utility compatibility. Vuetify 4 renamed these classes
+// (text-body-small, text-title-*, text-headline-*, ...), so keep the original
+// type scale for the markup that still uses the legacy names.
+.text-caption {
+  font-size: 0.75rem !important;
+  font-weight: 400;
+  line-height: 1.25rem;
+  letter-spacing: 0.0333333333em;
+}
+
+.text-body-1 {
+  font-size: 1rem !important;
+  font-weight: 400;
+  line-height: 1.5rem;
+  letter-spacing: 0.03125em;
+}
+
+.text-body-2 {
+  font-size: 0.875rem !important;
+  font-weight: 400;
+  line-height: 1.25rem;
+  letter-spacing: 0.0178571429em;
+}
+
+.text-subtitle-1 {
+  font-size: 1rem !important;
+  font-weight: 400;
+  line-height: 1.75rem;
+  letter-spacing: 0.009375em;
+}
+
+.text-subtitle-2 {
+  font-size: 0.875rem !important;
+  font-weight: 500;
+  line-height: 1.375rem;
+  letter-spacing: 0.0071428571em;
+}
+
+.text-h4 {
+  font-size: 2.125rem !important;
+  font-weight: 400;
+  line-height: 2.5rem;
+  letter-spacing: 0.0073529412em;
+}
+
+.text-h6 {
+  font-size: 1.25rem !important;
+  font-weight: 500;
+  line-height: 2rem;
+  letter-spacing: 0.0125em;
+}
+
 // Tighter cards for desktop
 .v-card {
   border-radius: 6px !important;

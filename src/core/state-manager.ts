@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import type { CrawlProject, AppSettings } from './types'
-import { defaultAppSettings } from './types'
+import { defaultAppSettings, normalizeUserAgent } from './types'
 
 export class StateManager {
   private db: Database.Database
@@ -299,7 +299,9 @@ export class StateManager {
     const json = this.getSetting('app_settings')
     if (!json) return defaultAppSettings()
     try {
-      return { ...defaultAppSettings(), ...JSON.parse(json) }
+      const merged = { ...defaultAppSettings(), ...JSON.parse(json) }
+      merged.defaultUserAgent = normalizeUserAgent(merged.defaultUserAgent)
+      return merged
     } catch {
       return defaultAppSettings()
     }
@@ -318,13 +320,17 @@ export class StateManager {
   }
 
   private rowToProject(row: any): CrawlProject {
+    const config = JSON.parse(row.config || '{}')
+    if (typeof config.userAgent === 'string') {
+      config.userAgent = normalizeUserAgent(config.userAgent)
+    }
     return {
       id: row.id,
       name: row.name,
       url: row.url,
       outputDir: row.output_dir,
       status: row.status,
-      config: JSON.parse(row.config || '{}'),
+      config,
       stats: JSON.parse(row.stats || '{}'),
       schedule: row.schedule ? JSON.parse(row.schedule) : undefined,
       createdAt: row.created_at,

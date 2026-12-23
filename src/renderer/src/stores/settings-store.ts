@@ -34,7 +34,7 @@ const defaultSettings: AppSettings = {
   defaultConcurrency: 4,
   defaultRequestDelay: 100,
   defaultDownloadSpeedLimit: 0,
-  defaultUserAgent: 'WebScoop/1.0',
+  defaultUserAgent: 'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)',
   defaultMaxDepth: 5,
   chromiumPath: '',
   chromiumInstalled: false,

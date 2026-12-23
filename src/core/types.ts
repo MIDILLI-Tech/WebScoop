@@ -199,7 +199,19 @@ export interface AppSettings {
 /* ------------------------------------------------------------------ */
 
 export const DEFAULT_USER_AGENT =
+  'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)'
+
+// Older builds shipped abbreviated or differently-cased UA defaults. Normalize
+// them on read so existing projects and settings pick up the canonical value.
+const LEGACY_USER_AGENTS = new Set([
+  'WebScoop/1.0',
+  'WebScoop/1.0 (https://github.com/webscoop/webscoop)',
   'WebScoop/1.0 (https://github.com/midilli-tech/webscoop)'
+])
+
+export function normalizeUserAgent(userAgent: string): string {
+  return LEGACY_USER_AGENTS.has(userAgent.trim()) ? DEFAULT_USER_AGENT : userAgent
+}
 
 export function defaultCrawlConfig(): CrawlConfig {
   return {

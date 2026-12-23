@@ -1,7 +1,7 @@
 <template>
   <v-card flat>
-    <v-row class="mx-0">
-      <v-col cols="12" class="pl-12">
+    <v-row>
+      <v-col cols="12">
         <v-switch
           v-model="model.enabled"
           :label="t('schedule.enable')"
