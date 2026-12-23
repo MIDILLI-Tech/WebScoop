@@ -23,6 +23,8 @@ const PAGE2_RAW = Buffer.from(
 
 interface TestServerOptions {
   big?: boolean
+  /** Add a link to /index.html while the start page is / (same page). */
+  indexAlias?: boolean
   /** When set, every request answers with this HTTP status. */
   forceStatus?: number
 }
@@ -56,13 +58,14 @@ async function startTestServer(options: TestServerOptions = {}): Promise<TestSer
         return
       }
       const bigLink = options.big ? '<a href="/big.bin">Big</a>' : ''
+      const indexLink = options.indexAlias ? '<a href="/index.html">Home</a>' : ''
       const html =
         '<!doctype html><html><head>' +
         '<link rel="stylesheet" href="/style.css">' +
         '<script src="/app.js"></script>' +
         `</head><body><h1>${rootVersion}</h1>` +
         '<a href="/page2.html">Next</a><img src="/pixel.png">' +
-        `${bigLink}</body></html>`
+        `${indexLink}${bigLink}</body></html>`
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         etag,
@@ -304,6 +307,53 @@ describe('Crawler WARC export', () => {
             entry.message.includes(warcPath)
         )
       ).toBe(true)
+    } finally {
+      sm.close()
+      await server.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('archives directory index aliases so links to /index.html replay offline', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'webscoop-crawler-warc-'))
+    const server = await startTestServer({ indexAlias: true })
+    const sm = new StateManager(join(dir, 'state.db'))
+    const outputDir = join(dir, 'mirror')
+    try {
+      const project = makeProject(server.url, outputDir, { exportWarc: true })
+      const { crawler } = await runCrawl(project, sm)
+      expect(crawler.getStats().failedUrls).toBe(0)
+      // /index.html normalizes to /, so it is not downloaded a second time.
+      expect(server.hits).not.toContain('/index.html')
+      expect(crawler.getStats().filesDownloaded).toBe(6)
+
+      const { records } = readWarcFile(getWarcPath(outputDir))
+      const responses = records.filter((r) => r.headers['WARC-Type'] === 'response')
+      expect(responses).toHaveLength(6)
+      const home = responses.find((r) => r.headers['WARC-Target-URI'] === `${server.url}/`)!
+      expect(home).toBeDefined()
+
+      const revisit = records.find(
+        (r) =>
+          r.headers['WARC-Type'] === 'revisit' &&
+          r.headers['WARC-Target-URI'] === `${server.url}/index.html`
+      )
+      expect(revisit).toBeDefined()
+      expect(revisit!.headers['WARC-Profile']).toBe(
+        'http://netpreserve.org/warc/1.1/revisit/identical-payload-digest'
+      )
+      expect(revisit!.headers['WARC-Refers-To-Target-URI']).toBe(`${server.url}/`)
+      expect(revisit!.headers['WARC-Refers-To']).toBe(home.headers['WARC-Record-ID'])
+      expect(revisit!.headers['WARC-Refers-To-Date']).toBe(home.headers['WARC-Date'])
+      expect(revisit!.headers['WARC-Date']).toBe(home.headers['WARC-Date'])
+      expect(revisit!.headers['WARC-Payload-Digest']).toBe(home.headers['WARC-Payload-Digest'])
+      expect(revisit!.headers['WARC-Block-Digest']).toBe(digest(revisit!.block))
+      expect(Number(revisit!.headers['Content-Length'])).toBe(revisit!.block.length)
+      const http = parseHttpResponse(revisit!.block)
+      expect(http.statusCode).toBe(200)
+      expect(http.headers['content-type']).toBe('text/html; charset=utf-8')
+      expect(http.headers['content-length']).toBe(String(parseHttpResponse(home.block).body.length))
+      expect(http.body.length).toBe(0)
     } finally {
       sm.close()
       await server.close()

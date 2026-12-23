@@ -87,8 +87,8 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | File | Covers |
 | --- | --- |
 | `queue.test.ts` | URL dedup, fragment stripping, trailing-slash / `index.html` canonicalization, query-order canonicalization, priority ordering |
-| `crawler-warc.test.ts` | Optional WARC export during a crawl: original (pre-rewrite) responses, decoded headers, streamed large files, incremental append, fresh-crawl overwrite, failure isolation |
-| `warc-writer.test.ts` | WARC 1.1 record framing and per-record gzip, warcinfo, HTTP response blocks, digests, append mode, concurrent writes, file-backed bodies |
+| `crawler-warc.test.ts` | Optional WARC export during a crawl: original (pre-rewrite) responses, decoded headers, streamed large files, directory index replay aliases, incremental append, fresh-crawl overwrite, failure isolation |
+| `warc-writer.test.ts` | WARC 1.1 record framing and per-record gzip, warcinfo, HTTP response blocks, digests, append mode, concurrent writes, file-backed bodies, revisit alias records |
 | `filters.test.ts` | Resource-type guessing, domain restriction (`same-host` / `same-domain` / multi-label suffixes like `com.tr`), depth limits, pattern & extension filters, MIME filters |
 | `url-rewriter.test.ts` | URL→file-path mapping, query hashing, illegal-character & Windows reserved-name sanitization, path-length caps, HTML link rewriting, `data:` / `mailto:` / anchor preservation |
 | `state-manager.test.ts` | Project CRUD, URL lifecycle (pending/completed/failed + retry), ETag/Last-Modified validators, schema migration from older DBs, settings persistence, log storage & pruning |
@@ -246,8 +246,9 @@ For archive tools, WebScoop can also save the crawl as a standard WARC 1.1 archi
 - **CLI** — pass `--warc`. The archive is written to `<output>.warc.gz`, next to the output folder.
 - The archive keeps the original server responses (before URL rewriting or charset normalization), rendered pages from JS rendering, and captured AJAX snapshots. Offline-only helpers injected into the local HTML files are not part of the archive.
 - Resumed and incremental crawls append new captures to the existing archive. A fresh full crawl replaces it.
+- Directory index pages are stored once, with small WARC `revisit` records for the other URL forms (`/` ↔ `/index.html`, `/docs/` ↔ `/docs/index.html`, etc.) so links that use another form still resolve in replay tools.
 
-WebScoop does not include a WARC viewer. Open the `.warc.gz` file with [ReplayWeb.page](https://replayweb.page/) (drag and drop it onto the page) or host it with a tool such as pywb.
+WebScoop does not include a WARC viewer. Open the `.warc.gz` file with [ReplayWeb.page](https://replayweb.page/) (drag and drop it onto the page) or host it with a tool such as pywb. Exported archives were checked with ReplayWeb.page 2.6.0: pages, styles, scripts, images, directory links, and JS-rendered SPA snapshots with captured API data replay with the origin site offline.
 
 <p align="center">
   <img src="screenshot-warc.png" alt="WARC archive option in the project config" width="900" />

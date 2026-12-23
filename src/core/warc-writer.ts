@@ -86,6 +86,67 @@ export interface WarcWriterOptions {
   append?: boolean
 }
 
+const DIRECTORY_INDEX_NAMES = [
+  'index.html',
+  'index.htm',
+  'index.xhtml',
+  'index.php',
+  'index.asp',
+  'index.aspx'
+]
+
+const INDEX_PAGE_PATTERN = /^(.*)\/index\.(?:html?|xhtml|php|aspx?)$/i
+
+function isHtmlContentType(contentType: string): boolean {
+  const mime = contentType.split(';')[0].trim().toLowerCase()
+  return mime === 'text/html' || mime === 'application/xhtml+xml'
+}
+
+/**
+ * URL variants a replay player must resolve to the archived HTML response.
+ * The crawl queue treats trailing slashes and directory index files as one
+ * page, but WARC replay does exact URL lookups. Links that use another form
+ * (for example `/index.html` instead of `/`) need a matching revisit record.
+ */
+export function getWarcAliasUrls(url: string): string[] {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return []
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return []
+
+  const path = parsed.pathname
+  const original = `${parsed.origin}${path}${parsed.search}`
+  const stripped = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
+  const indexMatch = INDEX_PAGE_PATTERN.exec(stripped)
+  const lastSegment = stripped.slice(stripped.lastIndexOf('/') + 1)
+  const extensionless = !indexMatch && lastSegment.length > 0 && !lastSegment.includes('.')
+
+  const candidates: string[] = []
+  if (indexMatch || path === '/' || (extensionless && path.endsWith('/'))) {
+    const dirBase = indexMatch ? indexMatch[1] || '/' : stripped || '/'
+    if (dirBase !== '/') {
+      candidates.push(dirBase, `${dirBase}/`)
+    }
+    const prefix = dirBase === '/' ? '' : dirBase
+    for (const name of DIRECTORY_INDEX_NAMES) {
+      candidates.push(`${prefix}/${name}`)
+    }
+    if (dirBase === '/') candidates.push('/')
+  } else if (extensionless) {
+    candidates.push(`${path}/`)
+  }
+
+  const aliases: string[] = []
+  for (const candidatePath of candidates) {
+    const alias = `${parsed.origin}${candidatePath}${parsed.search}`
+    if (alias !== original && !aliases.includes(alias)) aliases.push(alias)
+  }
+  return aliases
+}
+
 export interface WarcCloseResult {
   path: string
   /** Records in this writer session (including warcinfo and responses). */
@@ -123,7 +184,7 @@ function normalizeTargetUri(url: string): string {
 function buildHttpResponseHead(
   input: Omit<WarcResponseInput, 'body'>,
   payloadLength: number
-): Buffer {
+): { head: Buffer; contentType: string } {
   const statusCode =
     Number.isInteger(input.statusCode) && input.statusCode >= 100 && input.statusCode <= 599
       ? input.statusCode
@@ -170,13 +231,21 @@ function buildHttpResponseHead(
     [...headers.entries()].map(([name, value]) => `${name}: ${value}`).join('\r\n') +
     '\r\n\r\n'
 
-  return Buffer.from(head, 'utf-8')
+  return {
+    head: Buffer.from(head, 'utf-8'),
+    contentType: headers.get('content-type') ?? 'application/octet-stream'
+  }
 }
 
-function buildHttpResponseBlock(input: WarcResponseInput): { block: Buffer; payload: Buffer } {
+function buildHttpResponseBlock(input: WarcResponseInput): {
+  block: Buffer
+  payload: Buffer
+  head: Buffer
+  contentType: string
+} {
   const payload = Buffer.isBuffer(input.body) ? input.body : Buffer.from(input.body ?? '', 'utf-8')
-  const head = buildHttpResponseHead(input, payload.length)
-  return { block: Buffer.concat([head, payload]), payload }
+  const { head, contentType } = buildHttpResponseHead(input, payload.length)
+  return { block: Buffer.concat([head, payload]), payload, head, contentType }
 }
 
 function digest(buffer: Buffer): string {
@@ -186,10 +255,24 @@ function digest(buffer: Buffer): string {
 interface WarcRecordHeaderFields {
   type: string
   date: Date
+  recordId?: string
   targetUri?: string
   contentType: string
   blockLength: number
   extra?: Array<[string, string]>
+}
+
+interface ResponseRecordMeta {
+  recordId: string
+  date: Date
+  targetUri: string
+  payloadDigest: string
+  httpHead: Buffer
+  contentType: string
+}
+
+function newRecordId(): string {
+  return `<urn:uuid:${randomUUID()}>`
 }
 
 interface WarcRecordFields extends Omit<WarcRecordHeaderFields, 'blockLength'> {
@@ -202,7 +285,7 @@ function buildWarcRecordHeader(fields: WarcRecordHeaderFields): Buffer {
   const lines = ['WARC/1.1', `WARC-Type: ${fields.type}`]
   if (fields.targetUri) lines.push(`WARC-Target-URI: ${fields.targetUri}`)
   lines.push(`WARC-Date: ${formatWarcDate(fields.date)}`)
-  lines.push(`WARC-Record-ID: <urn:uuid:${randomUUID()}>`)
+  lines.push(`WARC-Record-ID: ${fields.recordId ?? newRecordId()}`)
   lines.push(`Content-Type: ${fields.contentType}`)
   for (const [name, value] of fields.extra ?? []) {
     lines.push(`${name}: ${value}`)
@@ -271,8 +354,9 @@ export class WarcWriter {
   /** Add one HTTP response record. */
   addResponse(input: WarcResponseInput): Promise<void> {
     return this.enqueue(async () => {
-      const record = this.buildResponseRecord(input)
+      const { record, meta } = this.buildResponseRecord(input)
       await this.writeRecord(record)
+      await this.writeReplayAliases(meta)
       this._responses++
     })
   }
@@ -339,19 +423,65 @@ export class WarcWriter {
     })
   }
 
-  private buildResponseRecord(input: WarcResponseInput): Buffer {
-    const { block, payload } = buildHttpResponseBlock(input)
-    return buildWarcRecord({
+  private buildResponseRecord(input: WarcResponseInput): {
+    record: Buffer
+    meta: ResponseRecordMeta
+  } {
+    const { block, payload, head, contentType } = buildHttpResponseBlock(input)
+    const date = input.date ?? new Date()
+    const recordId = newRecordId()
+    const targetUri = normalizeTargetUri(input.url)
+    const payloadDigest = digest(payload)
+    const record = buildWarcRecord({
       type: 'response',
-      date: input.date ?? new Date(),
-      targetUri: normalizeTargetUri(input.url),
+      date,
+      recordId,
+      targetUri,
       contentType: 'application/http; msgtype=response',
       block,
       extra: [
         ['WARC-Block-Digest', digest(block)],
-        ['WARC-Payload-Digest', digest(payload)]
+        ['WARC-Payload-Digest', payloadDigest]
       ]
     })
+    return {
+      record,
+      meta: { recordId, date, targetUri, payloadDigest, httpHead: head, contentType }
+    }
+  }
+
+  /**
+   * Revisit record for another URL form of the same HTML response. The
+   * payload is not stored again; replay tools reuse the response body through
+   * WARC-Refers-To / WARC-Payload-Digest, while this record carries the HTTP
+   * header block for the alias URL.
+   */
+  private buildRevisitRecord(meta: ResponseRecordMeta, aliasUrl: string): Buffer {
+    const block = meta.httpHead
+    return buildWarcRecord({
+      type: 'revisit',
+      date: meta.date,
+      recordId: newRecordId(),
+      targetUri: normalizeTargetUri(aliasUrl),
+      contentType: 'application/http; msgtype=response',
+      block,
+      extra: [
+        ['WARC-Profile', 'http://netpreserve.org/warc/1.1/revisit/identical-payload-digest'],
+        ['WARC-Refers-To', meta.recordId],
+        ['WARC-Refers-To-Target-URI', meta.targetUri],
+        ['WARC-Refers-To-Date', formatWarcDate(meta.date)],
+        ['WARC-Block-Digest', digest(block)],
+        ['WARC-Payload-Digest', meta.payloadDigest]
+      ]
+    })
+  }
+
+  private async writeReplayAliases(meta: ResponseRecordMeta): Promise<void> {
+    if (!isHtmlContentType(meta.contentType)) return
+    const aliases = getWarcAliasUrls(meta.targetUri)
+    for (const alias of aliases) {
+      await this.writeRecord(this.buildRevisitRecord(meta, alias))
+    }
   }
 
   private async writeRecord(record: Buffer): Promise<void> {
@@ -376,7 +506,10 @@ export class WarcWriter {
       throw new Error('WARC response body path is not a file')
     }
     const bodyLength = info.size
-    const httpHead = buildHttpResponseHead(input, bodyLength)
+    const { head: httpHead, contentType: httpContentType } = buildHttpResponseHead(
+      input,
+      bodyLength
+    )
 
     // Pass 1: compute both digests without holding the payload in memory.
     const payloadHash = createHash('sha1')
@@ -391,16 +524,22 @@ export class WarcWriter {
     if (bytesRead !== bodyLength) {
       throw new Error('WARC response body changed while being read')
     }
+    const payloadDigest = `sha1:${payloadHash.digest('base64')}`
+    const blockDigest = `sha1:${blockHash.digest('base64')}`
+    const date = input.date ?? new Date()
+    const recordId = newRecordId()
+    const targetUri = normalizeTargetUri(input.url)
 
     const warcHead = buildWarcRecordHeader({
       type: 'response',
-      date: input.date ?? new Date(),
-      targetUri: normalizeTargetUri(input.url),
+      date,
+      recordId,
+      targetUri,
       contentType: 'application/http; msgtype=response',
       blockLength: httpHead.length + bodyLength,
       extra: [
-        ['WARC-Block-Digest', `sha1:${blockHash.digest('base64')}`],
-        ['WARC-Payload-Digest', `sha1:${payloadHash.digest('base64')}`]
+        ['WARC-Block-Digest', blockDigest],
+        ['WARC-Payload-Digest', payloadDigest]
       ]
     })
     const prefix = Buffer.concat([warcHead, httpHead])
@@ -424,6 +563,14 @@ export class WarcWriter {
     })
     await pipeline(source, createGzip(), sink)
     this._records++
+    await this.writeReplayAliases({
+      recordId,
+      date,
+      targetUri,
+      payloadDigest,
+      httpHead,
+      contentType: httpContentType
+    })
   }
 
   /** Write a buffer fully to the archive handle. */
