@@ -23,9 +23,9 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful JSON/text API responses for offline replay; saved ES-module scripts, including split bundles and dynamic imports, also work offline
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
-- **Crash-Safe** — Progress is persisted per file; after a crash or restart the crawl continues where it left off, and failed files can be retried with one click
+- **Crash-Safe** — Per-file progress persists across crashes and restarts; failed files can be retried with one click
 - **Incremental Updates** — Scheduled re-runs can fetch *only changed files* using ETag / Last-Modified conditional requests (304-aware)
-- **Auto-Update** — In-app update notification with download-progress and restart-to-install flow (GitHub Releases via electron-updater)
+- **Auto-Update** — In-app update notification, download and restart-to-install
 - **Selective Filters** — Include/exclude by file type, URL pattern (regex), depth, and MIME type
 - **Scheduled Downloads** — Recurring crawls with cron expressions; runs fire automatically while the app is open
 - **Concurrent Downloads** — Adjustable parallel download count, changeable live during a crawl
@@ -140,14 +140,14 @@ Installers are published to GitHub Releases (see the `publish:` block in `electr
 
 ### GitHub Actions (recommended)
 
-Run the **Release** workflow from the Actions tab and enter a version (e.g. `0.52.0`). It then:
+Run the **Release** workflow from the Actions tab and enter a version (e.g. `0.52.0`). It:
 
 1. bumps `package.json` + `package-lock.json` (`npm version`, no local tag),
 2. regenerates the `CHANGELOG.md` section for that version,
 3. commits as `chore(release): v<version> [skip ci]` and pushes the `v<version>` tag,
 4. builds Windows / macOS / Linux installers and creates the GitHub Release.
 
-The tag job rebases on the latest branch tip before pushing (with retries) and verifies that `package.json` really contains the requested version, so a concurrent push can no longer revert the bump. The build job fails when the tag and `package.json` disagree, because electron-builder takes the published version from `package.json`.
+The build job fails if the tag and `package.json` version disagree.
 
 Pushing a tag by hand (`git tag v0.52.0 && git push origin v0.52.0`) still works, but bump `package.json` first — otherwise the build job stops with a version mismatch.
 
@@ -238,7 +238,7 @@ Interrupted crawls **resume automatically**: re-running the same command with th
 2. Either click **Auto-detect**, or type/paste the full executable path, or click the **file-browse button** and pick `chrome.exe` / `chromium` / `msedge.exe`
 3. Click **Save**
 
-The saved path is used first when a crawl starts; if it is missing or invalid, WebScoop falls back to automatic detection of common install locations (Chrome, Chromium, Edge).
+WebScoop uses this path first and falls back to auto-detection if it is invalid.
 
 Typical paths:
 
@@ -252,7 +252,7 @@ Typical paths:
 
 All three methods are configured per project under **Project Settings → Authentication**:
 
-- **Interactive Login (Form Login)** — Enter the site's login URL and click **Open Login Window**. A real mini-browser window opens; sign in as you normally would (username/password, 2FA/SMS code, captcha, or Google/social login). When done, click **OK — I'm Logged In**: WebScoop automatically captures the session cookies and uses them for both HTTP downloads and the JavaScript (Puppeteer) rendering stage. Login cookies are scoped to the target site only.
+- **Interactive Login (Form Login)** — Enter the login URL, click **Open Login Window**, sign in in the mini-browser, then click **OK — I'm Logged In**. WebScoop captures the session cookies and reuses them for downloads and JS rendering. Cookies are scoped to the target site only.
 - **Cookie Import** — Paste cookies copied from your own browser directly into the field.
 - **HTTP Basic Auth** — Simple username & password, sent as the `Authorization` header.
 
