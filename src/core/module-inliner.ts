@@ -12,8 +12,11 @@
  * with a data: URL base (which is not hierarchical), so relative asset URLs
  * built with `new URL('./asset', import.meta.url)` fail.
  *
- * Limits: circular module graphs cannot be represented as data: URLs, and
- * computed dynamic imports (not string literals) are left untouched.
+ * Vite-style code splitting can produce a cycle through dynamic imports
+ * (entry -> lazy chunk -> shared entry chunk). That shape is bridged by
+ * publishing the shared module's exports on globalThis and loading a tiny
+ * shim from the lazy chunk. Static cycles cannot be represented as data:
+ * URLs and are still left external, as are computed dynamic imports.
  */
 
 export interface LocalModule {
@@ -32,6 +35,16 @@ export interface InlineModuleOptions {
    * modules that already use the document URL as their base).
    */
   moduleUrlExpression?: (moduleUrl: string) => string | null
+  /**
+   * JS expression for the saved host root URL (output-root/<host>/). Used by
+   * import.meta.resolve('/asset') replacements to map root-relative URLs.
+   */
+  moduleHostUrlExpression?: (moduleUrl: string) => string | null
+  /**
+   * Resolve a root-relative literal in `new URL('/asset', import.meta.url)`
+   * to a saved relative asset path (relative to the module's saved file).
+   */
+  resolveAssetUrl?: (moduleUrl: string, rawUrl: string) => string | null
 }
 
 export interface InlineHtmlOptions extends InlineModuleOptions {
@@ -79,6 +92,8 @@ export function isInlineableModuleSpecifier(specifier: string): boolean {
   )
 }
 
+export type ModuleImportKind = 'static' | 'dynamic'
+
 /**
  * Replace module specifiers in import/export statements and literal dynamic
  * imports. `resolve` returns the replacement specifier, or null to keep it.
@@ -86,38 +101,86 @@ export function isInlineableModuleSpecifier(specifier: string): boolean {
  */
 export function rewriteModuleImports(
   code: string,
-  resolve: (specifier: string) => string | null
+  resolve: (specifier: string, kind: ModuleImportKind) => string | null
 ): string {
-  const swap = (match: string, quote: string, specifier: string): string => {
-    const replacement = resolve(specifier)
-    if (!replacement) return match
-    return match.slice(0, match.length - specifier.length - 2) + quote + replacement + quote
-  }
+  const swap =
+    (kind: ModuleImportKind) =>
+    (match: string, quote: string, specifier: string): string => {
+      const replacement = resolve(specifier, kind)
+      if (!replacement) return match
+      return match.slice(0, match.length - specifier.length - 2) + quote + replacement + quote
+    }
+  const swapStatic = swap('static')
+  const swapDynamic = swap('dynamic')
 
   let result = code
 
   // import ... from "x"
   result = result.replace(
     /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*(["'])([^"'\n]+)\1/g,
-    swap
+    swapStatic
   )
 
   // import "x"
-  result = result.replace(/(?<![\w$.])import\s*(["'])([^"'\n]+)\1/g, swap)
+  result = result.replace(/(?<![\w$.])import\s*(["'])([^"'\n]+)\1/g, swapStatic)
 
   // export ... from "x"
   result = result.replace(
     /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(["'])([^"'\n]+)\1/g,
-    swap
+    swapStatic
   )
 
   // import("x") — the lookahead keeps the closing parenthesis in place
   result = result.replace(
     /(?<![\w$.])import\s*\(\s*(["'])([^"'\n]+)\1(?=\s*\))/g,
-    swap
+    swapDynamic
+  )
+
+  // import(`x`) — Vite emits substitution-free template literals
+  result = result.replace(
+    /(?<![\w$.])import\s*\(\s*`([^`\n]+)`(?=\s*\))/g,
+    (match, specifier: string) => {
+      if (specifier.includes('${')) return match
+      const replacement = resolve(specifier, 'dynamic')
+      if (!replacement) return match
+      return match.slice(0, match.length - specifier.length - 2) + '`' + replacement + '`'
+    }
   )
 
   return result
+}
+
+/**
+ * Rewrite root-relative literal URLs in `new URL('/asset', import.meta.url)`
+ * (and Vite's template form) to saved relative paths. Runs before
+ * rewriteImportMetaUrl so import.meta.url is still present to match on.
+ */
+export function rewriteImportMetaAssetUrls(
+  code: string,
+  resolveAsset: (rawUrl: string) => string | null
+): string {
+  if (!code.includes('import.meta')) return code
+  const pattern =
+    /(\bnew\s+URL\s*\(\s*)(?:(["'])(\/(?!\/)[^"'\n]*)\2|`(\/(?!\/)[^`$\n]*)`)(\s*,\s*(?:``\s*\+\s*|""\s*\+\s*|''\s*\+\s*)?import\.meta\.url\s*\))/g
+  return code.replace(
+    pattern,
+    (
+      match,
+      prefix: string,
+      quote: string | undefined,
+      quotedPath: string | undefined,
+      templatePath: string | undefined,
+      suffix: string
+    ) => {
+      const raw = quotedPath ?? templatePath
+      if (!raw) return match
+      const replacement = resolveAsset(raw)
+      if (!replacement) return match
+      const literal =
+        quotedPath !== undefined ? `${quote}${replacement}${quote}` : `\`${replacement}\``
+      return prefix + literal + suffix
+    }
+  )
 }
 
 const REGEX_PREFIX_KEYWORDS = new Set([
@@ -146,15 +209,31 @@ function isIdentifierPart(ch: string): boolean {
   return /[A-Za-z0-9_$]/.test(ch)
 }
 
+export interface ImportMetaUrlOptions {
+  hostRootUrlExpression?: string | null
+}
+
 /**
- * Replace `import.meta.url` expressions with `urlExpression` while scanning
- * past comments, strings, template literal text and regex literals. Used on
- * inlined module code so nested data: modules see their saved local URL.
+ * Replace `import.meta.url` and `import.meta.resolve` expressions while
+ * scanning past comments, strings, template literal text and regex literals.
+ * Used on inlined module code so nested data: modules see their saved local
+ * URL and root-relative asset paths resolve inside the mirror.
  */
-export function rewriteImportMetaUrl(code: string, urlExpression: string): string {
+export function rewriteImportMetaUrl(
+  code: string,
+  urlExpression: string,
+  options: ImportMetaUrlOptions = {}
+): string {
   if (!code.includes('import')) return code
 
   const replacement = `(${urlExpression})`
+  const hostExpression = options.hostRootUrlExpression
+    ? `(${options.hostRootUrlExpression})`
+    : null
+  const resolvePrefix = hostExpression
+    ? `if (__s.startsWith("/") && !__s.startsWith("//")) return new URL(__s.slice(1), ${hostExpression}).href;`
+    : ''
+  const resolveReplacement = `((specifier) => { const __s = String(specifier); ${resolvePrefix} if (__s.startsWith("./") || __s.startsWith("../") || __s.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(__s)) return new URL(__s, ${replacement}).href; throw new TypeError('Failed to resolve module specifier "' + __s + '"'); })`
   let out = ''
   let i = 0
   const n = code.length
@@ -313,9 +392,9 @@ export function rewriteImportMetaUrl(code: string, urlExpression: string): strin
       const word = code.slice(start, i)
 
       if (word === 'import' && prevSignificant !== '.') {
-        const meta = /^\s*\.\s*meta\s*\.\s*url(?![\w$])/.exec(code.slice(i))
+        const meta = /^\s*\.\s*meta\s*\.\s*(url|resolve)(?![\w$])/.exec(code.slice(i))
         if (meta) {
-          out += replacement
+          out += meta[1] === 'url' ? replacement : resolveReplacement
           i += meta[0].length
           prevSignificant = 'value'
           canStartRegex = false
@@ -372,6 +451,82 @@ export function rewriteImportMetaUrl(code: string, urlExpression: string): strin
   return out
 }
 
+interface ModuleExportBinding {
+  local: string
+  exported: string
+}
+
+interface ModuleExportInfo {
+  exports: ModuleExportBinding[]
+}
+
+const IDENTIFIER_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+const INLINE_EXPORTS_GLOBAL = '__webscoopModuleExports'
+
+/**
+ * Read the `export { local as exported }` clauses emitted by Rollup/Vite at
+ * the end of chunks. Other export forms return null so inlining falls back to
+ * skipping cyclic graphs instead of generating a wrong bridge.
+ */
+function analyzeModuleExports(code: string): ModuleExportInfo | null {
+  const bindings: ModuleExportBinding[] = []
+  const seen = new Set<string>()
+  const exportClause = /(?<![\w$.])export\s*\{([^}]*)\}\s*(from\b)?/g
+
+  for (const match of code.matchAll(exportClause)) {
+    if (match[2]) return null // re-export clause
+    for (const rawItem of match[1].split(',')) {
+      const item = rawItem.trim()
+      if (!item) continue
+      const parts = item.split(/\s+as\s+/)
+      const local = parts[0].trim()
+      const exported = (parts[1] ?? parts[0]).trim()
+      if (!IDENTIFIER_NAME.test(local) || !IDENTIFIER_NAME.test(exported)) return null
+      if (seen.has(exported)) return null
+      seen.add(exported)
+      bindings.push({ local, exported })
+    }
+  }
+
+  const withoutClauses = code.replace(exportClause, ' ')
+  if (
+    /(?<![\w$.])export\s*(?:\*|default\b|(?:async\s+)?(?:function|class|const|let|var)\b)/.test(
+      withoutClauses
+    )
+  ) {
+    return null
+  }
+
+  return { exports: bindings }
+}
+
+function buildExportPublisher(moduleUrl: string, info: ModuleExportInfo): string {
+  const entries = info.exports
+    .map(
+      ({ local, exported }) =>
+        `${JSON.stringify(exported)}: (typeof ${local} === 'undefined' ? undefined : ${local})`
+    )
+    .join(', ')
+  return `\n;(globalThis.${INLINE_EXPORTS_GLOBAL} = globalThis.${INLINE_EXPORTS_GLOBAL} || {})[${JSON.stringify(moduleUrl)}] = { ${entries} };\n`
+}
+
+function buildExportShim(moduleUrl: string, info: ModuleExportInfo): string {
+  const lookup = `(globalThis.${INLINE_EXPORTS_GLOBAL} && globalThis.${INLINE_EXPORTS_GLOBAL}[${JSON.stringify(moduleUrl)}]) || {}`
+  const lines = [`const __ws = ${lookup};`]
+  let namedIndex = 0
+  for (const { exported } of info.exports) {
+    if (exported === 'default') {
+      lines.push('export default __ws["default"];')
+    } else {
+      lines.push(`const __ws_${namedIndex} = __ws[${JSON.stringify(exported)}];`)
+      lines.push(`export { __ws_${namedIndex} as ${exported} };`)
+      namedIndex++
+    }
+  }
+  if (info.exports.length === 0) lines.push('export {};')
+  return lines.join('\n')
+}
+
 /**
  * Build inline module code for `entry`, recursively replacing imports of saved
  * local modules with data: URLs. Returns null when the graph cannot be inlined
@@ -385,43 +540,80 @@ export function buildInlineModuleCode(
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES
   const cache = new Map<string, string>()
+  const exportInfoCache = new Map<string, ModuleExportInfo | null>()
+  const stack = new Map<string, { dynamicEdges: number; module: LocalModule }>()
 
-  const transform = (module: LocalModule, depth: number, stack: Set<string>): string => {
+  const getExportInfo = (module: LocalModule): ModuleExportInfo | null => {
+    if (exportInfoCache.has(module.url)) return exportInfoCache.get(module.url) ?? null
+    const info = analyzeModuleExports(module.code)
+    exportInfoCache.set(module.url, info)
+    return info
+  }
+
+  const transform = (module: LocalModule, depth: number, dynamicEdges: number): string => {
     const cached = cache.get(module.url)
     if (cached !== undefined) return cached
     if (stack.has(module.url)) throw new InlineModuleError('cycle')
     if (depth > maxDepth) throw new InlineModuleError('too-large')
 
-    stack.add(module.url)
-    let rewritten = rewriteModuleImports(module.code, (specifier) => {
-      if (!isInlineableModuleSpecifier(specifier)) return null
-      let resolvedUrl: string
-      try {
-        const parsed = new URL(specifier, module.url)
-        parsed.hash = ''
-        resolvedUrl = parsed.toString()
-      } catch {
-        return null
-      }
-      const target = loadModule(resolvedUrl)
-      if (!target) return null
-      const dataUrl = toDataUrl(transform(target, depth + 1, stack))
-      if (dataUrl.length > maxBytes) throw new InlineModuleError('too-large')
-      return dataUrl
-    })
-    const urlExpression = options.moduleUrlExpression?.(module.url) ?? null
-    if (urlExpression) {
-      rewritten = rewriteImportMetaUrl(rewritten, urlExpression)
-    }
-    stack.delete(module.url)
+    stack.set(module.url, { dynamicEdges, module })
+    try {
+      let rewritten = rewriteModuleImports(module.code, (specifier, kind) => {
+        if (!isInlineableModuleSpecifier(specifier)) return null
+        let resolvedUrl: string
+        try {
+          const parsed = new URL(specifier, module.url)
+          parsed.hash = ''
+          resolvedUrl = parsed.toString()
+        } catch {
+          return null
+        }
+        const target = loadModule(resolvedUrl)
+        if (!target) return null
+        const nextDynamicEdges = dynamicEdges + (kind === 'dynamic' ? 1 : 0)
 
-    if (rewritten.length > maxBytes) throw new InlineModuleError('too-large')
-    cache.set(module.url, rewritten)
-    return rewritten
+        const active = stack.get(resolvedUrl) ?? stack.get(target.url)
+        if (active) {
+          // Vite-style shared chunk back-import: the ancestor was reached
+          // through a dynamic import, so it has already finished evaluating
+          // when the back-importer runs. Publish its exports through a global
+          // shim instead of embedding the ancestor a second time.
+          if (nextDynamicEdges <= active.dynamicEdges) throw new InlineModuleError('cycle')
+          const info = getExportInfo(active.module)
+          if (!info) throw new InlineModuleError('cycle')
+          return toDataUrl(buildExportShim(active.module.url, info))
+        }
+
+        const dataUrl = toDataUrl(transform(target, depth + 1, nextDynamicEdges))
+        if (dataUrl.length > maxBytes) throw new InlineModuleError('too-large')
+        return dataUrl
+      })
+
+      if (options.resolveAssetUrl) {
+        rewritten = rewriteImportMetaAssetUrls(rewritten, (rawUrl) =>
+          options.resolveAssetUrl!(module.url, rawUrl)
+        )
+      }
+      const urlExpression = options.moduleUrlExpression?.(module.url) ?? null
+      if (urlExpression) {
+        rewritten = rewriteImportMetaUrl(rewritten, urlExpression, {
+          hostRootUrlExpression: options.moduleHostUrlExpression?.(module.url) ?? null
+        })
+      }
+
+      const info = getExportInfo(module)
+      if (info && info.exports.length > 0) rewritten += buildExportPublisher(module.url, info)
+
+      if (rewritten.length > maxBytes) throw new InlineModuleError('too-large')
+      cache.set(module.url, rewritten)
+      return rewritten
+    } finally {
+      stack.delete(module.url)
+    }
   }
 
   try {
-    return transform(entry, 0, new Set())
+    return transform(entry, 0, 0)
   } catch {
     return null
   }
@@ -469,10 +661,23 @@ export function inlineHtmlModuleScripts(
 
   // Drop modulepreload links: they would fail with CORS on file:// and every
   // module they preloaded is either inlined or imported by the page's scripts.
+  // Also drop crossorigin/integrity from local stylesheet links (Vite adds
+  // them by default, but file:// stylesheets fail CORS when crossorigin is set).
   let result = html.replace(/<link\b([^>]*)>/gi, (tag, rawAttrs: string) => {
     const attrs = parseAttributes(rawAttrs)
     const rel = getAttribute(attrs, 'rel')
-    if (rel && rel.toLowerCase().split(/\s+/).includes('modulepreload')) return ''
+    const relTokens = (rel || '').toLowerCase().split(/\s+/).filter(Boolean)
+    if (relTokens.includes('modulepreload')) return ''
+    if (
+      relTokens.includes('stylesheet') &&
+      attrs.some((attr) => ['crossorigin', 'integrity'].includes(attr.name.toLowerCase()))
+    ) {
+      const kept = attrs.filter(
+        (attr) => !['crossorigin', 'integrity'].includes(attr.name.toLowerCase())
+      )
+      const extra = kept.length > 0 ? ' ' + kept.map((attr) => attr.raw).join(' ') : ''
+      return `<link${extra}>`
+    }
     return tag
   })
 

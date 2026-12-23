@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildInlineModuleCode,
   inlineHtmlModuleScripts,
+  rewriteImportMetaAssetUrls,
   rewriteImportMetaUrl,
   rewriteModuleImports,
   type LocalModule
@@ -46,6 +47,21 @@ describe('rewriteModuleImports', () => {
     const code = 'import x from "react"; import("./missing.js")'
     expect(rewriteModuleImports(code, () => null)).toBe(code)
   })
+
+  it('rewrites substitution-free backtick dynamic imports and passes the import kind', () => {
+    const code =
+      'const a = import(`./a.js`); const b = import(`./x${name}.js`); import("./c.js")'
+    const seen: Array<[string, string]> = []
+    const out = rewriteModuleImports(code, (specifier, kind) => {
+      seen.push([specifier, kind])
+      return `X:${specifier}`
+    })
+    expect(out).toContain('import(`X:./a.js`)')
+    expect(out).toContain('import(`./x${name}.js`)')
+    expect(out).toContain('import("X:./c.js")')
+    expect(seen).toContainEqual(['./a.js', 'dynamic'])
+    expect(seen).toContainEqual(['./c.js', 'dynamic'])
+  })
 })
 
 describe('rewriteImportMetaUrl', () => {
@@ -88,6 +104,37 @@ describe('rewriteImportMetaUrl', () => {
   it('does not rewrite property accesses that only look like import.meta.url', () => {
     const code = 'const a = obj.import.meta.url; const b = myimport.meta.url'
     expect(rewriteImportMetaUrl(code, expr)).toBe(code)
+  })
+
+  it('rewrites import.meta.resolve with module and host-root bases', () => {
+    const code =
+      'const a = import.meta.resolve("./x.js"); const b = import.meta.resolve("/assets/x.css")'
+    const out = rewriteImportMetaUrl(code, expr, {
+      hostRootUrlExpression: 'new URL("./", document.URL).href'
+    })
+    expect(out).not.toContain('import.meta.resolve')
+    expect(out).toContain('__s.startsWith("/")')
+    expect(out).toContain('new URL("./", document.URL).href')
+    expect(out).toContain('new URL("mods/m.js", document.URL).href')
+  })
+})
+
+describe('rewriteImportMetaAssetUrls', () => {
+  const resolve = (raw: string): string | null =>
+    raw === '/assets/hero-abc.svg' ? 'hero-abc.svg' : null
+
+  it('rewrites root-relative literals used with import.meta.url', () => {
+    const code = [
+      'const a = new URL(`/assets/hero-abc.svg`, ``+import.meta.url).href',
+      'const b = new URL("/assets/hero-abc.svg", import.meta.url)',
+      'const c = new URL("/other.svg", import.meta.url)',
+      'const d = "/assets/hero-abc.svg"'
+    ].join('\n')
+    const out = rewriteImportMetaAssetUrls(code, resolve)
+    expect(out).toContain('new URL(`hero-abc.svg`, ``+import.meta.url).href')
+    expect(out).toContain('new URL("hero-abc.svg", import.meta.url)')
+    expect(out).toContain('new URL("/other.svg", import.meta.url)')
+    expect(out).toContain('const d = "/assets/hero-abc.svg"')
   })
 })
 
@@ -174,7 +221,60 @@ describe('buildInlineModuleCode', () => {
     expect(buildInlineModuleCode(mod, () => null)).toBe('export const own = import.meta.url')
   })
 
-  it('returns null for circular module graphs', () => {
+  it('bridges dynamic-import cycles back to a shared chunk (Vite chunk shape)', () => {
+    const graph = new Map<string, LocalModule>([
+      [
+        'https://example.com/assets/index.js',
+        {
+          url: 'https://example.com/assets/index.js',
+          code: 'const shared = () => "shared"; import(`./lazy.js`).then((m) => m.run()); export{shared as n};'
+        }
+      ],
+      [
+        'https://example.com/assets/lazy.js',
+        {
+          url: 'https://example.com/assets/lazy.js',
+          code: 'import{n as s}from"./index.js"; const run = () => s(); export{run as default};'
+        }
+      ]
+    ])
+    const code = buildInlineModuleCode(
+      graph.get('https://example.com/assets/index.js')!,
+      (url) => graph.get(url) ?? null
+    )
+    expect(code).not.toBeNull()
+    expect(code).not.toContain('./lazy.js')
+    expect(code).toContain('__webscoopModuleExports')
+    expect(code).toContain('"n": (typeof shared === \'undefined\' ? undefined : shared)')
+
+    const lazyMatch = /data:text\/javascript;base64,([A-Za-z0-9+/=]+)/.exec(code!)!
+    const lazyCode = Buffer.from(lazyMatch[1], 'base64').toString('utf8')
+    expect(lazyCode).toContain('export{run as default}')
+    expect(lazyCode).not.toContain('./index.js')
+    expect(lazyCode).toContain('"default": (typeof run === \'undefined\' ? undefined : run)')
+
+    const shimMatch = /data:text\/javascript;base64,([A-Za-z0-9+/=]+)/.exec(lazyCode)!
+    const shimCode = Buffer.from(shimMatch[1], 'base64').toString('utf8')
+    expect(shimCode).toContain('export { __ws_0 as n };')
+  })
+
+  it('rewrites root-relative Vite asset references and import.meta.resolve', () => {
+    const mod: LocalModule = {
+      url: 'https://example.com/assets/app.js',
+      code: 'const hero = new URL(`/assets/hero-abc.svg`, ``+import.meta.url).href; const dep = import.meta.resolve("/assets/lazy.css");'
+    }
+    const code = buildInlineModuleCode(mod, () => null, {
+      moduleUrlExpression: () => 'new URL("assets/app.js", document.URL).href',
+      moduleHostUrlExpression: () => 'new URL("./", document.URL).href',
+      resolveAssetUrl: (_moduleUrl, rawUrl) =>
+        rawUrl === '/assets/hero-abc.svg' ? 'hero-abc.svg' : null
+    })
+    expect(code).toContain('new URL(`hero-abc.svg`,')
+    expect(code).toContain('new URL("./", document.URL).href')
+    expect(code).not.toContain('import.meta.resolve')
+  })
+
+  it('returns null for static circular module graphs', () => {
     const cyclic = new Map<string, LocalModule>([
       ['https://example.com/a.js', { url: 'https://example.com/a.js', code: 'import "./b.js"' }],
       ['https://example.com/b.js', { url: 'https://example.com/b.js', code: 'import "./a.js"' }]
@@ -275,6 +375,18 @@ describe('inlineHtmlModuleScripts', () => {
       'window.u = new URL("./a.svg", (new URL("app.js", document.URL).href)).href'
     )
     expect(result.html).not.toContain('import.meta.url')
+  })
+
+  it('removes CORS attributes from saved stylesheet links only', () => {
+    const html =
+      '<link rel="stylesheet" crossorigin integrity="sha256-x" href="./assets/a.css"><link rel="icon" crossorigin href="./fav.ico">'
+    const result = inlineHtmlModuleScripts(html, {
+      pageUrl: 'https://example.com/index.html',
+      resolveScriptSrc: () => null,
+      loadModule: () => null
+    })
+    expect(result.html).toContain('<link rel="stylesheet" href="./assets/a.css">')
+    expect(result.html).toContain('<link rel="icon" crossorigin href="./fav.ico">')
   })
 
   it('rewrites imports in already-inline module scripts relative to the page URL', () => {

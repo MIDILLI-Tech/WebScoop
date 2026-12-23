@@ -735,20 +735,61 @@ export class Crawler extends EventEmitter {
     // Offline URL expression for import.meta.url inside inlined modules.
     // Relative paths are resolved at runtime from the saved HTML file URL,
     // so the mirror keeps working if the output folder is moved.
+    const encodeRelativePath = (relative: string): string =>
+      relative
+        .split('/')
+        .map((segment) => encodeURIComponent(segment))
+        .join('/')
+
     const moduleUrlExpression = (pageLocalPath: string, moduleUrl: string): string | null => {
       const moduleLocalPath = this.storage.getLocalPath(moduleUrl)
       if (!moduleLocalPath) return null
       const normPage = pageLocalPath.replace(/\\/g, '/')
       const normModule = moduleLocalPath.replace(/\\/g, '/')
-      // Inline modules already use the document URL; leave them unchanged.
-      if (normModule === normPage) return null
       const relative = posix.relative(posix.dirname(normPage), normModule)
       if (!relative) return null
-      const encoded = relative
-        .split('/')
-        .map((segment) => encodeURIComponent(segment))
-        .join('/')
-      return `new URL(${JSON.stringify(encoded)}, document.URL).href`
+      return `new URL(${JSON.stringify(encodeRelativePath(relative))}, document.URL).href`
+    }
+
+    // Saved host root (output-root/<host>/) for root-relative URLs such as
+    // import.meta.resolve('/assets/chunk.css') or Vite preload helpers.
+    const moduleHostUrlExpression = (pageLocalPath: string, moduleUrl: string): string | null => {
+      const moduleLocalPath = this.storage.getLocalPath(moduleUrl)
+      if (!moduleLocalPath) return null
+      const normPage = pageLocalPath.replace(/\\/g, '/')
+      const normModule = moduleLocalPath.replace(/\\/g, '/')
+      const hostDir = normModule.split('/')[0]
+      if (!hostDir) return null
+      const relative = posix.relative(posix.dirname(normPage), hostDir)
+      const prefix = relative ? relative + '/' : './'
+      return `new URL(${JSON.stringify(encodeRelativePath(prefix))}, document.URL).href`
+    }
+
+    const ASSET_EXTENSIONS = new Set([
+      '.css', '.js', '.mjs', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif',
+      '.ico', '.bmp', '.woff', '.woff2', '.ttf', '.otf', '.eot', '.wasm', '.mp4', '.webm',
+      '.mp3', '.ogg', '.wav', '.pdf'
+    ])
+
+    // Root-relative asset literals resolved against import.meta.url in JS
+    // (for example Vite's new URL(`/assets/hero.svg`, import.meta.url)).
+    const resolveModuleAssetUrl = (moduleUrl: string, rawUrl: string): string | null => {
+      const moduleLocalPath = this.storage.getLocalPath(moduleUrl)
+      if (!moduleLocalPath) return null
+      let absoluteUrl: string
+      try {
+        absoluteUrl = new URL(rawUrl, moduleUrl).toString()
+      } catch {
+        return null
+      }
+      const assetLocalPath = this.storage.getLocalPath(absoluteUrl)
+      if (!assetLocalPath) return null
+      const extension = posix.extname(assetLocalPath).toLowerCase()
+      if (!ASSET_EXTENSIONS.has(extension)) return null
+      const moduleDir = posix.dirname(moduleLocalPath.replace(/\\/g, '/'))
+      const relative = posix.relative(moduleDir, assetLocalPath.replace(/\\/g, '/'))
+      if (!relative) return null
+      return encodeRelativePath(relative)
     }
 
     let rewrittenCount = 0
@@ -774,7 +815,9 @@ export class Crawler extends EventEmitter {
             pageUrl: url,
             resolveScriptSrc: (src) => resolveScriptSrc(localPath, src),
             loadModule,
-            moduleUrlExpression: (moduleUrl) => moduleUrlExpression(localPath, moduleUrl)
+            moduleUrlExpression: (moduleUrl) => moduleUrlExpression(localPath, moduleUrl),
+            moduleHostUrlExpression: (moduleUrl) => moduleHostUrlExpression(localPath, moduleUrl),
+            resolveAssetUrl: (moduleUrl, rawUrl) => resolveModuleAssetUrl(moduleUrl, rawUrl)
           })
           rewritten = inlined.html
           inlinedModuleScripts += inlined.inlined
