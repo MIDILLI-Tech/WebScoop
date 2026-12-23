@@ -322,7 +322,8 @@ describe('inlineHtmlModuleScripts', () => {
   it('handles reversed attributes and unquoted type values', () => {
     const result = inline('<script src="./app.js" type=module></script>', './app.js')
     expect(result.inlined).toBe(1)
-    expect(result.html).toBe('<script type="module">window.ran = 1</script>')
+    expect(result.html).toContain('<script type="module">window.ran = 1</script>')
+    expect(result.html).toContain('data-webscoop-preload-guard="1"')
   })
 
   it('leaves classic scripts and unknown module sources untouched', () => {
@@ -355,9 +356,31 @@ describe('inlineHtmlModuleScripts', () => {
       resolveScriptSrc: () => ({ url: 'https://example.com/app.js', code: 'const s = "</script>"' }),
       loadModule: () => null
     })
-    expect(result.html).not.toContain('modulepreload')
+    expect(result.html).not.toContain('<link rel="modulepreload"')
     expect(result.html).toContain('const s = "<\\/script>"')
     expect(result.html).toContain('<script type="module">')
+  })
+
+  it('injects the runtime modulepreload guard before inlined module scripts', () => {
+    const result = inline(
+      '<html><head><link rel="stylesheet" href="./app.css"></head><body><script type="module" src="./app.js"></script></body></html>',
+      './app.js'
+    )
+    const guardAt = result.html.indexOf('data-webscoop-preload-guard="1"')
+    const moduleAt = result.html.indexOf('<script type="module">')
+    expect(guardAt).toBeGreaterThan(-1)
+    expect(moduleAt).toBeGreaterThan(guardAt)
+    expect(result.html).toContain('rel="stylesheet" href="./app.css"')
+  })
+
+  it('does not inject the preload guard when no module is inlined or rewritten', () => {
+    const html = '<p>plain page</p>'
+    const result = inlineHtmlModuleScripts(html, {
+      pageUrl: 'https://example.com/index.html',
+      resolveScriptSrc: () => null,
+      loadModule: () => null
+    })
+    expect(result.html).toBe(html)
   })
 
   it('passes module URL expressions through to inlined external modules', () => {

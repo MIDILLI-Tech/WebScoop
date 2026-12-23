@@ -143,7 +143,12 @@ try {
     'Vite-style module graph page inlines its module script and drops modulepreload',
     viteHtml.includes('data:text/javascript;base64,') &&
       !/<script[^>]+type=["']module["'][^>]+src=/i.test(viteHtml) &&
-      !/rel=["']?modulepreload/i.test(viteHtml),
+      !/<link[^>]+rel=["']?modulepreload/i.test(viteHtml),
+    viteFile
+  )
+  check(
+    'Vite-style module graph page adds the runtime preload guard',
+    viteHtml.includes('data-webscoop-preload-guard="1"'),
     viteFile
   )
 

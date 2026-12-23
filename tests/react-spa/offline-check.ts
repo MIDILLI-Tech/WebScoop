@@ -189,9 +189,13 @@ async function main(): Promise<void> {
     // ---- Vite-style module graph page ----
     const vitePage = await browser.newPage()
     const viteErrors: string[] = []
+    const viteConsoleErrors: string[] = []
     vitePage.on('pageerror', (err) =>
       viteErrors.push(err instanceof Error ? err.message : String(err))
     )
+    vitePage.on('console', (msg) => {
+      if (msg.type() === 'error') viteConsoleErrors.push(msg.text())
+    })
     await vitePage.goto(pathToFileURL(resolve(viteFile)).href, { waitUntil: 'load' })
     await vitePage
       .waitForFunction(
@@ -227,6 +231,8 @@ async function main(): Promise<void> {
           typeof w.__viteFixtureResolvedCssUrl === 'string'
             ? w.__viteFixtureResolvedCssUrl
             : null,
+        preloadConnected: w.__viteFixturePreloadConnected === true,
+        runtimeStyleConnected: w.__viteFixtureRuntimeStyleConnected === true,
         imageLoaded
       }
     })
@@ -261,6 +267,16 @@ async function main(): Promise<void> {
       viteResult.resolvedCssUrl ?? String(viteResult.resolvedCssUrl)
     )
     check(
+      'Runtime modulepreload link insertion is suppressed offline',
+      viteResult.preloadConnected === false,
+      `connected=${viteResult.preloadConnected}`
+    )
+    check(
+      'Runtime stylesheet link insertion still works offline',
+      viteResult.runtimeStyleConnected === true,
+      `connected=${viteResult.runtimeStyleConnected}`
+    )
+    check(
       'Vite-style stylesheet loads offline',
       viteResult.outColor === 'rgb(25, 118, 210)',
       viteResult.outColor
@@ -269,6 +285,11 @@ async function main(): Promise<void> {
       'Vite-style module page has no runtime errors',
       viteErrors.length === 0,
       viteErrors.join(' | ')
+    )
+    check(
+      'Vite-style module page has a clean console',
+      viteConsoleErrors.length === 0,
+      viteConsoleErrors.join(' | ')
     )
     await vitePage.close()
   } finally {

@@ -648,6 +648,29 @@ function escapeInlineScript(code: string): string {
 }
 
 /**
+ * Runtime modulepreload links inserted by Vite's preload helper would make
+ * Chrome fetch saved file:// chunks with CORS and log console errors. Inlined
+ * modules are already loaded from data: URLs, so script preload hints are not
+ * needed. This guard drops those links before they reach <head> while leaving
+ * stylesheet preloads (including Vite's lazy CSS links) intact.
+ */
+const MODULE_PRELOAD_GUARD =
+  '<script data-webscoop-preload-guard="1">(function(){var h=document.head;if(!h)return;function blocked(n){if(!n||n.tagName!=="LINK")return false;var r=String(n.rel||"").toLowerCase();if(r==="modulepreload")return true;return r==="preload"&&String(n.as||"").toLowerCase()==="script";}["appendChild","insertBefore"].forEach(function(m){var o=h[m];if(typeof o!=="function")return;h[m]=function(){for(var i=0;i<arguments.length;i++){if(blocked(arguments[i]))return arguments[i];}return o.apply(this,arguments);};});["append","prepend"].forEach(function(m){var o=h[m];if(typeof o!=="function")return;h[m]=function(){var a=[];for(var i=0;i<arguments.length;i++){if(!blocked(arguments[i]))a.push(arguments[i]);}return o.apply(this,a);};});})();</script>'
+
+function injectModulePreloadGuard(html: string): string {
+  const headOpen = /<head\b[^>]*>/i
+  if (headOpen.test(html)) {
+    return html.replace(headOpen, (tag) => `${tag}\n    ${MODULE_PRELOAD_GUARD}`)
+  }
+  const moduleScript =
+    /<script\b[^>]*\btype\s*=\s*(?:"module"|'module'|module(?=[\s>]))[^>]*>/i
+  if (moduleScript.test(html)) {
+    return html.replace(moduleScript, (tag) => `${MODULE_PRELOAD_GUARD}${tag}`)
+  }
+  return MODULE_PRELOAD_GUARD + html
+}
+
+/**
  * Replace saved <script type="module" src="..."> tags with inline module
  * scripts and rewrite inline module imports. Modulepreload hints are removed
  * because they cannot load over file:// and are unnecessary once inlined.
@@ -658,6 +681,7 @@ export function inlineHtmlModuleScripts(
 ): InlineHtmlResult {
   let inlined = 0
   let skipped = 0
+  let inlineRewritten = false
 
   // Drop modulepreload links: they would fail with CORS on file:// and every
   // module they preloaded is either inlined or imported by the page's scripts.
@@ -698,6 +722,7 @@ export function inlineHtmlModuleScripts(
         )
         if (rewritten === null) return tag
         if (rewritten === body) return tag
+        inlineRewritten = true
         return `<script${rawAttrs}>${escapeInlineScript(rewritten)}</script>`
       }
 
@@ -717,6 +742,10 @@ export function inlineHtmlModuleScripts(
       return `<script type="module"${extra}>${escapeInlineScript(code)}</script>`
     }
   )
+
+  if (inlined > 0 || inlineRewritten) {
+    result = injectModulePreloadGuard(result)
+  }
 
   return { html: result, inlined, skipped }
 }
