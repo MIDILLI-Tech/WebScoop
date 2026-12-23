@@ -87,6 +87,8 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | File | Covers |
 | --- | --- |
 | `queue.test.ts` | URL dedup, fragment stripping, trailing-slash / `index.html` canonicalization, query-order canonicalization, priority ordering |
+| `crawler-warc.test.ts` | Optional WARC export during a crawl: original (pre-rewrite) responses, decoded headers, streamed large files, incremental append, fresh-crawl overwrite, failure isolation |
+| `warc-writer.test.ts` | WARC 1.1 record framing and per-record gzip, warcinfo, HTTP response blocks, digests, append mode, concurrent writes, file-backed bodies |
 | `filters.test.ts` | Resource-type guessing, domain restriction (`same-host` / `same-domain` / multi-label suffixes like `com.tr`), depth limits, pattern & extension filters, MIME filters |
 | `url-rewriter.test.ts` | URL→file-path mapping, query hashing, illegal-character & Windows reserved-name sanitization, path-length caps, HTML link rewriting, `data:` / `mailto:` / anchor preservation |
 | `state-manager.test.ts` | Project CRUD, URL lifecycle (pending/completed/failed + retry), ETag/Last-Modified validators, schema migration from older DBs, settings persistence, log storage & pruning |
@@ -99,7 +101,7 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | `crawler.test.ts` | Render failure counter and capped warning log |
 | `text-encoding.test.ts` | Legacy charset detection and UTF-8 normalization for HTML/CSS, leaving other bytes untouched |
 
-Integration test: `npm run test:spa` runs the CLI with `--js --ajax` against the fixture server in `tests/react-spa/`, then opens the saved React SPA, module graph and Vite-style cycle pages from `file://` in Chromium. It needs a local Chrome/Chromium (set `CHROMIUM_PATH` or install Chrome/Chromium).
+Integration test: `npm run test:spa` runs the CLI with `--js --ajax --warc` against the fixture server in `tests/react-spa/`, validates the exported `.warc.gz`, then opens the saved React SPA, module graph and Vite-style cycle pages from local files in Chromium. It needs a local Chrome/Chromium (set `CHROMIUM_PATH` or install Chrome/Chromium).
 
 Run everything before opening a PR:
 
@@ -185,7 +187,7 @@ src/
   renderer/   Vue 3 + Vuetify UI — views, components, Pinia stores, i18n (8 locales)
   core/       Crawling engine — crawler, downloader (undici + cookie jar),
               filters, parsers (HTML/CSS/JS/SVG), storage, URL rewriter,
-              robots.txt, state manager (SQLite), JS renderer (Puppeteer Core)
+              robots.txt, WARC writer, state manager (SQLite), JS renderer (Puppeteer Core)
 scripts/      CLI entry — same engine, plain Node.js (no Electron needed)
 ```
 
@@ -196,6 +198,9 @@ The crawling engine can also be used directly from the terminal — no app windo
 ```bash
 # Full site mirror (default depth 3)
 npm run cli -- https://example.com
+
+# Mirror + optional WARC archive next to the output folder
+npm run cli -- https://example.com --warc
 
 # Single page + its assets only
 npm run cli -- https://docs.example.com --single
@@ -229,8 +234,24 @@ All options:
 | `--no-sandbox` | Disable Chromium's sandbox (only for root/Docker or restricted Linux setups) |
 | `--ignore-robots` | Ignore robots.txt (default: respect it) |
 | `--single` | Single page mode: start page + assets only |
+| `--warc` | Also save a WARC 1.1 archive next to the output folder (`<out>.warc.gz`) |
 
 Interrupted crawls **resume automatically**: re-running the same command with the same output directory continues from `<out>/.webscoop-state.json`.
+
+## WARC Archive (Optional)
+
+For archive tools, WebScoop can also save the crawl as a standard WARC 1.1 archive. The offline folder is still created as usual; the archive is an extra file.
+
+- **Desktop app** — turn on **Also save a WARC archive** in the project's **Config → General** tab.
+- **CLI** — pass `--warc`. The archive is written to `<output>.warc.gz`, next to the output folder.
+- The archive keeps the original server responses (before URL rewriting or charset normalization), rendered pages from JS rendering, and captured AJAX snapshots. Offline-only helpers injected into the local HTML files are not part of the archive.
+- Resumed and incremental crawls append new captures to the existing archive. A fresh full crawl replaces it.
+
+WebScoop does not include a WARC viewer. Open the `.warc.gz` file with [ReplayWeb.page](https://replayweb.page/) (drag and drop it onto the page) or host it with a tool such as pywb.
+
+<p align="center">
+  <img src="screenshot-warc.png" alt="WARC archive option in the project config" width="900" />
+</p>
 
 ## Setting the Chromium Path (JS Rendering)
 
@@ -263,6 +284,7 @@ All three methods are configured per project under **Project Settings → Authen
   - macOS: `~/Library/Application Support/WebScoop/webscoop.db`
   - Linux: `~/.config/WebScoop/webscoop.db`
 - **Downloaded websites** — by default under your OS *Downloads* folder, one subfolder per project (configurable per project and in Settings)
+- **Optional WARC archive** — saved as `<output>.warc.gz` next to the project's download folder when WARC export is enabled
 
 ## Troubleshooting
 

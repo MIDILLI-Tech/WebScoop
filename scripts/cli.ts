@@ -9,6 +9,7 @@
  *   npm run cli -- https://example.com --single             # one page + its assets
  *   npm run cli -- https://example.com --js                 # render JavaScript (SPA)
  *   npm run cli -- https://example.com --js --ajax          # also snapshot AJAX/API responses (offline replay)
+ *   npm run cli -- https://example.com --warc               # also save a WARC archive next to the output folder
  *   npm run cli -- https://example.com --js --no-sandbox    # only if Chromium cannot start with sandbox
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
@@ -39,6 +40,7 @@ interface CliOptions {
   noSandbox: boolean
   ignoreRobots: boolean
   single: boolean
+  warc: boolean
 }
 
 const USAGE = `Usage: npm run cli -- <url> [options]
@@ -65,6 +67,8 @@ Options:
                            restricted Linux setups where it cannot start)
       --ignore-robots      Do not respect robots.txt (default: respect)
       --single             Single page mode: start page + assets only
+      --warc               Also save a WARC 1.1 archive (.warc.gz) next to the
+                           output folder for archive tools such as ReplayWeb.page
   -h, --help               Show this help
 
 Resume: re-running with the same output directory continues where the
@@ -88,7 +92,8 @@ function parseArgs(argv: string[]): CliOptions {
     captureAjax: false,
     noSandbox: false,
     ignoreRobots: false,
-    single: false
+    single: false,
+    warc: false
   }
 
   const list = (value: string): string[] =>
@@ -166,6 +171,9 @@ function parseArgs(argv: string[]): CliOptions {
         break
       case '--single':
         opts.single = true
+        break
+      case '--warc':
+        opts.warc = true
         break
       default:
         if (!arg.startsWith('-') && !opts.url) {
@@ -341,6 +349,7 @@ async function main(): Promise<void> {
       enableJsRendering: opts.jsRendering,
       jsRenderWaitTime: 3000,
       captureAjax: opts.jsRendering && opts.captureAjax,
+      exportWarc: opts.warc,
       chromiumNoSandbox: opts.noSandbox,
       ...(chromiumPath ? { chromiumPath } : {}),
       domainRestriction: opts.domain,
@@ -392,7 +401,7 @@ async function main(): Promise<void> {
   if (opts.noSandbox) {
     console.warn('Warning: Chromium sandbox is disabled (--no-sandbox).')
   }
-  console.log(`Mode   : ${opts.single ? 'single page' : `mirror (depth ${opts.depth || 'unlimited'})`}${opts.jsRendering ? ' + JS rendering' : ''}${opts.jsRendering && opts.captureAjax ? ' + AJAX snapshots' : ''}`)
+  console.log(`Mode   : ${opts.single ? 'single page' : `mirror (depth ${opts.depth || 'unlimited'})`}${opts.jsRendering ? ' + JS rendering' : ''}${opts.jsRendering && opts.captureAjax ? ' + AJAX snapshots' : ''}${opts.warc ? ' + WARC archive' : ''}`)
 
   const startedAt = Date.now()
   await crawler.start()
@@ -405,6 +414,22 @@ async function main(): Promise<void> {
   console.log(`Downloaded : ${stats.downloadedUrls} files / ${formatBytes(stats.totalBytes)} in ${seconds}s`)
   console.log(`HTML pages : ${stats.byType?.html?.count ?? 0}`)
   console.log(`Failed     : ${stats.failedUrls}   Skipped: ${stats.skippedUrls}`)
+  if (opts.warc) {
+    const warc = crawler.getWarcResult()
+    if (warc?.status === 'saved') {
+      console.log(`WARC       : ${warc.path} (${formatBytes(warc.bytes)})`)
+    } else if (warc?.status === 'failed') {
+      const partial =
+        warc.responses > 0
+          ? ` (partial archive: ${warc.path}, ${warc.responses} responses, ${formatBytes(warc.bytes)})`
+          : ''
+      console.log(`WARC       : failed${partial} — ${warc.error}`)
+    } else if (warc?.status === 'empty') {
+      console.log('WARC       : not created (no files were captured)')
+    } else {
+      console.log('WARC       : not created')
+    }
+  }
 
   const failures = store.failed()
   if (failures.length > 0) {

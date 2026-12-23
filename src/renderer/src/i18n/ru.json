@@ -128,6 +128,8 @@
     "jsWaitTime": "Ожидание после загрузки (мс)",
     "captureAjax": "Сохранять ответы AJAX / API",
     "captureAjaxHint": "Сохраняет успешные (2xx) JSON/текстовые ответы XHR и fetch (первый для каждого URL) и воспроизводит их на сохранённой странице офлайн",
+    "warc": "Также сохранять архив WARC",
+    "warcHint": "Сохраняет копию .warc.gz рядом с папкой загрузки для архивных инструментов, таких как ReplayWeb.page. Офлайн-сайт создаётся как обычно.",
     "chromiumRequired": "Требуется браузер Chromium",
     "chromiumDetected": "Chromium найден: {path}",
     "chromiumNotFound": "Chromium не найден. Установите Chrome/Chromium или укажите путь в настройках.",

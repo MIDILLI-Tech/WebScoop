@@ -186,6 +186,15 @@
               {{ t('form.ignoreRobotsWarning') }}
             </v-alert>
           </v-col>
+          <v-col cols="12" class="pl-12">
+            <v-switch
+              v-model="form.config.exportWarc"
+              :label="t('form.warc')"
+              :hint="t('form.warcHint')"
+              persistent-hint
+              color="primary"
+            />
+          </v-col>
         </v-row>
       </v-window-item>
 
@@ -434,6 +443,7 @@ const form = ref({
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,
+    exportWarc: false,
     domainRestriction: 'same-host' as 'same-host' | 'same-domain' | 'any',
     maxExternalDepth: 1,
     maxExternalPages: 25,

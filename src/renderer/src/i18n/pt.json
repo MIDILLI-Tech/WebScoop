@@ -128,6 +128,8 @@
     "jsWaitTime": "Tempo de espera após o carregamento (ms)",
     "captureAjax": "Salvar respostas AJAX / API",
     "captureAjaxHint": "Salva respostas JSON/texto bem-sucedidas (2xx) de XHR e fetch (a primeira por URL) e as reproduz offline na página salva",
+    "warc": "Salvar também um arquivo WARC",
+    "warcHint": "Salva uma cópia .warc.gz ao lado da pasta de download para ferramentas de arquivo como o ReplayWeb.page. O site offline é criado normalmente.",
     "chromiumRequired": "Requer navegador Chromium",
     "chromiumDetected": "Chromium encontrado: {path}",
     "chromiumNotFound": "Chromium não encontrado. Instale o Chrome/Chromium ou defina o caminho nas Configurações.",

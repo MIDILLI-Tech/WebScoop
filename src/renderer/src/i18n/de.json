@@ -128,6 +128,8 @@
     "jsWaitTime": "Wartezeit nach dem Laden (ms)",
     "captureAjax": "AJAX-/API-Antworten speichern",
     "captureAjaxHint": "Erfolgreiche (2xx) JSON-/Text-Antworten von XHR und fetch speichern (erste pro URL) und in der gespeicherten Seite offline wiedergeben",
+    "warc": "WARC-Archiv zusätzlich speichern",
+    "warcHint": "Speichert eine .warc.gz-Kopie neben dem Download-Ordner für Archivwerkzeuge wie ReplayWeb.page. Die Offline-Website wird wie gewohnt erstellt.",
     "chromiumRequired": "Erfordert einen Chromium-Browser",
     "chromiumDetected": "Chromium gefunden: {path}",
     "chromiumNotFound": "Chromium wurde nicht gefunden. Installieren Sie Chrome/Chromium oder legen Sie den Pfad in den Einstellungen fest.",

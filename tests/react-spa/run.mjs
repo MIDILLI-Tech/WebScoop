@@ -3,12 +3,59 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { startFixtureServer } from './server.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..')
 const outRoot = mkdtempSync(path.join(tmpdir(), 'webscoop-spa-'))
+const warcFile = `${outRoot}.warc.gz`
 const keepOutput = process.env.KEEP_OUTPUT === '1'
+
+/** Minimal independent WARC 1.1 reader for the exported .warc.gz file. */
+function parseWarcRecords(filePath) {
+  const text = gunzipSync(readFileSync(filePath))
+  const records = []
+  let offset = 0
+  while (offset < text.length) {
+    const headerEnd = text.indexOf('\r\n\r\n', offset)
+    if (headerEnd < 0) throw new Error('WARC header terminator not found')
+    const lines = text.subarray(offset, headerEnd).toString('utf-8').split('\r\n')
+    if (lines[0] !== 'WARC/1.1') throw new Error(`Unexpected WARC version: ${lines[0]}`)
+    const headers = {}
+    for (const line of lines.slice(1)) {
+      const colon = line.indexOf(':')
+      if (colon <= 0) throw new Error(`Malformed WARC header line: ${line}`)
+      headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim()
+    }
+    const length = Number(headers['Content-Length'])
+    if (!Number.isInteger(length) || length < 0) {
+      throw new Error(`Invalid WARC Content-Length: ${headers['Content-Length']}`)
+    }
+    const blockStart = headerEnd + 4
+    const block = text.subarray(blockStart, blockStart + length)
+    const trailer = text.subarray(blockStart + length, blockStart + length + 4).toString('latin1')
+    if (trailer !== '\r\n\r\n') throw new Error('WARC record does not end with CRLF CRLF')
+    records.push({ headers, block })
+    offset = blockStart + length + 4
+  }
+  return records
+}
+
+function parseHttpBlock(block) {
+  const headerEnd = block.indexOf('\r\n\r\n')
+  if (headerEnd < 0) throw new Error('HTTP header terminator not found')
+  const lines = block.subarray(0, headerEnd).toString('utf-8').split('\r\n')
+  const match = /^HTTP\/1\.1 (\d{3}) /.exec(lines[0])
+  if (!match) throw new Error(`Malformed HTTP status line: ${lines[0]}`)
+  const headers = {}
+  for (const line of lines.slice(1)) {
+    const colon = line.indexOf(':')
+    if (colon <= 0) continue
+    headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim()
+  }
+  return { status: Number(match[1]), headers, body: block.subarray(headerEnd + 4) }
+}
 
 function findFiles(dir, ext) {
   const found = []
@@ -70,6 +117,7 @@ try {
     url,
     '--js',
     '--ajax',
+    '--warc',
     ...(process.env.CHROMIUM_PATH ? ['--chromium-path', process.env.CHROMIUM_PATH] : []),
     ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
     '-o',
@@ -158,6 +206,98 @@ try {
   check('AJAX snapshot for /api/items was saved', Boolean(itemsSnapshot), jsonFiles.join(', '))
   check('AJAX snapshot for /api/stats was saved', Boolean(statsSnapshot), jsonFiles.join(', '))
 
+  console.log('\nChecking exported WARC archive...')
+  check('WARC archive was created next to the output folder', existsSync(warcFile), warcFile)
+  check('CLI reports the WARC archive path', cli.stdout.includes(warcFile))
+  if (existsSync(warcFile)) {
+    let warcRecords = []
+    let warcError = ''
+    try {
+      warcRecords = parseWarcRecords(warcFile)
+    } catch (err) {
+      warcError = err instanceof Error ? err.message : String(err)
+    }
+    check('WARC archive parses as WARC 1.1', warcRecords.length > 0, warcError)
+
+    const warcinfo = warcRecords.find((record) => record.headers['WARC-Type'] === 'warcinfo')
+    check(
+      'WARC has a warcinfo record from WebScoop',
+      Boolean(warcinfo && warcinfo.block.toString('utf-8').includes('software: WebScoop'))
+    )
+
+    const responses = new Map()
+    for (const record of warcRecords) {
+      if (record.headers['WARC-Type'] !== 'response') continue
+      const uri = record.headers['WARC-Target-URI']
+      const list = responses.get(uri) || []
+      list.push({ record, http: parseHttpBlock(record.block) })
+      responses.set(uri, list)
+    }
+    const lastResponse = (pathname) => {
+      const list = responses.get(`${url}${pathname}`) || []
+      return list[list.length - 1]
+    }
+
+    const home = lastResponse('/')
+    check(
+      'WARC contains a response record for the home page',
+      Boolean(home),
+      [...responses.keys()].join(', ')
+    )
+    if (home) {
+      const html = home.http.body.toString('utf-8')
+      check(
+        'WARC home page stores the rendered DOM (not the empty shell)',
+        html.includes('React SPA fixture — Home') && html.includes('Alpha Widget')
+      )
+      check(
+        'WARC home page does not contain the offline-only AJAX bridge',
+        !html.includes('__webscoop_ajax_bridge')
+      )
+      check(
+        'WARC home response has decoded headers',
+        !home.http.headers['content-encoding'] &&
+          (home.http.headers['content-type'] || '').includes('text/html') &&
+          home.http.headers['content-length'] === String(home.http.body.length)
+      )
+    }
+
+    const items = lastResponse('/api/items')
+    check(
+      'WARC contains the captured AJAX response for /api/items',
+      Boolean(
+        items &&
+          items.http.status === 200 &&
+          items.http.body.toString('utf-8').includes('Alpha Widget')
+      ),
+      [...responses.keys()].join(', ')
+    )
+    const statsRecord = lastResponse('/api/stats')
+    check(
+      'WARC contains the captured AJAX response for /api/stats',
+      Boolean(statsRecord && statsRecord.http.body.toString('utf-8').includes('"visits":42'))
+    )
+
+    const vite = lastResponse('/vite-cycle.html')
+    const viteWarcHtml = vite ? vite.http.body.toString('utf-8') : ''
+    check(
+      'WARC keeps the original Vite HTML (no inlining, no preload guard)',
+      viteWarcHtml.includes('/assets/index-fixture.js') &&
+        !viteWarcHtml.includes('data:text/javascript;base64') &&
+        !viteWarcHtml.includes('data-webscoop-preload-guard')
+    )
+    const hero = lastResponse('/assets/hero.svg')
+    check(
+      'WARC contains module assets',
+      Boolean(hero && hero.http.body.toString('utf-8').includes('data-fixture="vite-hero"'))
+    )
+    const lazyCss = lastResponse('/assets/lazy.css')
+    check(
+      'WARC contains stylesheet assets',
+      Boolean(lazyCss && lazyCss.http.body.toString('utf-8').includes('vite-fixture-css'))
+    )
+  }
+
   console.log('\nChecking offline replay in the saved page...')
   const offline = await runCli([
     '--import',
@@ -172,9 +312,13 @@ try {
   check('Offline replay check passes', offline.status === 0, `status ${offline.status}`)
 
   console.log(`\nOutput directory: ${outRoot}${keepOutput ? ' (kept)' : ' (removed)'}`)
+  console.log(`WARC archive: ${warcFile}${keepOutput ? ' (kept)' : ' (removed)'}`)
 } finally {
   await new Promise((resolve) => server.close(resolve))
-  if (!keepOutput) rmSync(outRoot, { recursive: true, force: true })
+  if (!keepOutput) {
+    rmSync(outRoot, { recursive: true, force: true })
+    rmSync(warcFile, { force: true })
+  }
 }
 
 if (failures.length > 0) {

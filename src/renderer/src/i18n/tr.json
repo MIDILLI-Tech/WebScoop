@@ -128,6 +128,8 @@
     "jsWaitTime": "Yükleme Sonrası Bekleme Süresi (ms)",
     "captureAjax": "AJAX / API yanıtlarını kaydet",
     "captureAjaxHint": "Başarılı (2xx) JSON/metin XHR ve fetch yanıtlarını kaydeder (her URL için ilk yanıt) ve kaydedilen sayfada çevrimdışı yeniden oynatır",
+    "warc": "WARC arşivini de kaydet",
+    "warcHint": "İndirme klasörünün yanına ReplayWeb.page gibi arşiv araçları için bir .warc.gz kopyası kaydeder. Çevrimdışı site her zamanki gibi oluşturulur.",
     "chromiumRequired": "Chromium tarayıcısı gerektirir",
     "chromiumDetected": "Chromium bulundu: {path}",
     "chromiumNotFound": "Chromium bulunamadı. Lütfen Chrome/Chromium yükleyin veya Ayarlar'dan yolu belirtin.",

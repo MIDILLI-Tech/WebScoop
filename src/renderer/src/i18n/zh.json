@@ -128,6 +128,8 @@
     "jsWaitTime": "加载后等待时间 (ms)",
     "captureAjax": "保存 AJAX / API 响应",
     "captureAjaxHint": "保存成功的（2xx）JSON/文本 XHR 和 fetch 响应（每个 URL 首次响应），并在保存的页面中离线重放",
+    "warc": "同时保存 WARC 归档",
+    "warcHint": "在下载文件夹旁保存 .warc.gz 副本，供 ReplayWeb.page 等归档工具使用。离线网站仍照常生成。",
     "chromiumRequired": "需要 Chromium 浏览器",
     "chromiumDetected": "已找到 Chromium：{path}",
     "chromiumNotFound": "未找到 Chromium。请安装 Chrome/Chromium 或在设置中指定路径。",

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { unlink } from 'node:fs/promises'
 import type {
   CrawlProject,
@@ -26,6 +26,21 @@ import { parseJs } from './parser/js-parser'
 import { parseSvg } from './parser/svg-parser'
 import { urlToFilePath, urlToApiFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
 import { normalizeDecodedHtml, normalizeTextEncoding } from './text-encoding'
+import {
+  WarcWriter,
+  getWarcPath,
+  type WarcCloseResult,
+  type WarcFileResponseInput,
+  type WarcResponseInput
+} from './warc-writer'
+
+export interface WarcExportResult {
+  status: 'saved' | 'empty' | 'failed'
+  path: string
+  responses: number
+  bytes: number
+  error?: string
+}
 
 export class Crawler extends EventEmitter {
   private project: CrawlProject
@@ -50,6 +65,12 @@ export class Crawler extends EventEmitter {
   private ajaxSnapshotsSaved = 0
   /** Captured XHR/fetch responses that were not saved, by reason. */
   private ajaxSkipped = { non2xx: 0, nonText: 0, duplicate: 0 }
+  /** Optional WARC archive writer (only when config.exportWarc is enabled). */
+  private warc: WarcWriter | null = null
+  /** First WARC failure of this run (open or write); the mirror keeps going. */
+  private warcError: string | null = null
+  /** Final outcome of the optional WARC export for the last crawl run. */
+  private warcResult: WarcExportResult | null = null
 
   constructor(project: CrawlProject, stateManager: StateManager) {
     super()
@@ -102,6 +123,9 @@ export class Crawler extends EventEmitter {
     this.processing = true
     this.cancelled = false
     this.paused = false
+    this.warc = null
+    this.warcError = null
+    this.warcResult = null
     this.stats.startTime = new Date().toISOString()
 
     this.log('info', `Starting crawl: ${this.project.url}`)
@@ -190,12 +214,24 @@ export class Crawler extends EventEmitter {
       this.downloader.setCookies(this.project.url, this.config.auth.cookies)
     }
 
-    // Process queue
-    await this.processQueue()
+    // Optional WARC export: alongside the normal offline mirror. Resumed and
+    // incremental crawls append to the existing archive; a fresh crawl starts
+    // a new archive.
+    if (this.config.exportWarc) {
+      await this.openWarc(pendingUrls.length > 0 || (incremental && completedUrls.length > 0))
+    }
 
-    // Post-processing: rewrite URLs in all HTML and CSS files
-    if (!this.cancelled) {
-      await this.rewriteAllUrls()
+    try {
+      // Process queue
+      await this.processQueue()
+
+      // Post-processing: rewrite URLs in all HTML and CSS files
+      if (!this.cancelled) {
+        await this.rewriteAllUrls()
+      }
+    } finally {
+      // Always close the archive, even when the crawl throws part-way.
+      await this.finalizeWarc()
     }
 
     // Cleanup
@@ -307,6 +343,11 @@ export class Crawler extends EventEmitter {
     return this.project.outputDir
   }
 
+  /** Outcome of the optional WARC export for the last run (null when disabled). */
+  getWarcResult(): WarcExportResult | null {
+    return this.warcResult
+  }
+
   /* ---- Private methods ---- */
 
   private async processQueue(): Promise<void> {
@@ -375,6 +416,8 @@ export class Crawler extends EventEmitter {
       let contentType: string
       let responseHeaders: Record<string, string> = {}
       let renderedHtml = false
+      let renderedHtmlBase: string | null = null
+      let responseStatus = 200
 
       // Incremental mode: conditional request for previously completed URLs
       let extraHeaders: Record<string, string> | undefined
@@ -401,6 +444,7 @@ export class Crawler extends EventEmitter {
 
       if (rendered) {
         htmlContent = rendered.html
+        renderedHtmlBase = rendered.html
         buffer = Buffer.from(rendered.html, 'utf-8')
         contentType = 'text/html'
         renderedHtml = true
@@ -439,6 +483,7 @@ export class Crawler extends EventEmitter {
         }
         contentType = result.contentType
         responseHeaders = result.headers
+        responseStatus = result.statusCode
 
         // Large binaries stream to disk without touching memory
         const streamedPath = this.downloader.takeStreamedFile(url)
@@ -451,6 +496,9 @@ export class Crawler extends EventEmitter {
       }
 
       const mimeType = contentType.split(';')[0].trim().toLowerCase()
+      // The WARC export keeps the original response bytes (before charset
+      // normalization) or the rendered DOM without the offline AJAX bridge.
+      const originalBody = !renderedHtml && this.warc ? buffer : null
       if (renderedHtml) {
         // JS rendering returns an already-decoded UTF-8 DOM string. Never
         // re-decode it — only fix charset metadata so the saved page declares
@@ -523,6 +571,21 @@ export class Crawler extends EventEmitter {
       this.stats.byType[resourceType] = {
         count: typeStats.count + 1,
         bytes: typeStats.bytes + buffer.length
+      }
+
+      // Optional WARC export: original response, not the rewritten local file.
+      if (this.warc && !this.warcError) {
+        const warcBody = renderedHtml
+          ? Buffer.from(normalizeDecodedHtml(renderedHtmlBase ?? ''), 'utf-8')
+          : originalBody!
+        await this.recordWarcResponse({
+          url,
+          statusCode: renderedHtml ? 200 : responseStatus,
+          headers: renderedHtml
+            ? { 'content-type': 'text/html; charset=utf-8' }
+            : responseHeaders,
+          body: warcBody
+        })
       }
 
       // Parse for more URLs
@@ -662,6 +725,12 @@ export class Crawler extends EventEmitter {
           count: typeStats.count + 1,
           bytes: typeStats.bytes + buffer.length
         }
+        await this.recordWarcResponse({
+          url: response.url,
+          statusCode: response.status,
+          headers: { 'content-type': contentType },
+          body: buffer
+        })
         this.log('info', `Saved AJAX snapshot: ${response.url}`)
         savedAny = true
         this.ajaxSnapshotsSaved++
@@ -842,6 +911,106 @@ export class Crawler extends EventEmitter {
     }
   }
 
+  /** Open the optional WARC archive; a failure must never stop the crawl. */
+  private async openWarc(append: boolean): Promise<void> {
+    const path = getWarcPath(this.project.outputDir)
+    const writer = new WarcWriter({ filePath: path, append })
+    this.warc = writer
+    try {
+      await writer.open()
+      this.log('info', `WARC archive enabled: ${path}`)
+    } catch (err) {
+      // Keep the writer: finalizeWarc() closes the handle, removes an empty
+      // archive and records the failure for the CLI.
+      this.warcError = errorMessage(err)
+      this.log(
+        'warn',
+        `WARC archive could not be opened: ${this.warcError}. Continuing without WARC export.`
+      )
+    }
+  }
+
+  private async recordWarcResponse(input: WarcResponseInput): Promise<void> {
+    await this.writeToWarc((writer) => writer.addResponse(input))
+  }
+
+  private async recordWarcFileResponse(input: WarcFileResponseInput): Promise<void> {
+    await this.writeToWarc((writer) => writer.addResponseFromFile(input))
+  }
+
+  /** Serialize a WARC write; on failure log once and keep mirroring. */
+  private async writeToWarc(task: (writer: WarcWriter) => Promise<void>): Promise<void> {
+    const writer = this.warc
+    if (!writer || this.warcError) return
+    try {
+      await task(writer)
+    } catch (err) {
+      // Keep the writer until finalizeWarc() so it can close the file, clean
+      // up an empty archive and report the real outcome.
+      this.warcError = errorMessage(err)
+      this.log(
+        'warn',
+        `WARC export stopped: ${this.warcError}. The offline mirror continues normally.`
+      )
+    }
+  }
+
+  private async finalizeWarc(): Promise<void> {
+    const writer = this.warc
+    if (!writer) return
+    this.warc = null
+    const path = writer.filePath
+    const error = this.warcError ?? undefined
+
+    let result: WarcCloseResult
+    try {
+      result = await writer.close()
+    } catch (err) {
+      const closeError = errorMessage(err)
+      this.warcResult = { status: 'failed', path, responses: 0, bytes: 0, error: closeError }
+      this.log('warn', `WARC archive could not be finalized: ${closeError}`)
+      return
+    }
+
+    // A fresh archive that captured nothing is not worth keeping.
+    if (result.created && result.responses === 0) {
+      await unlink(result.path).catch(() => {})
+      if (error) {
+        this.warcResult = { status: 'failed', path, responses: 0, bytes: 0, error }
+      } else {
+        this.warcResult = { status: 'empty', path, responses: 0, bytes: 0 }
+        this.log('info', 'WARC archive not created: no files were captured')
+      }
+      return
+    }
+
+    if (error) {
+      this.warcResult = {
+        status: 'failed',
+        path,
+        responses: result.responses,
+        bytes: result.bytes,
+        error
+      }
+      this.log(
+        'warn',
+        `WARC archive incomplete: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)}); ${error}`
+      )
+      return
+    }
+
+    this.warcResult = {
+      status: 'saved',
+      path: result.path,
+      responses: result.responses,
+      bytes: result.bytes
+    }
+    this.log(
+      'info',
+      `WARC archive saved: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)})`
+    )
+  }
+
   /** Count a failed JS render and log it (capped to avoid flooding). */
   private recordRenderFailure(url: string, error: string): void {
     this.stats.renderFailures = (this.stats.renderFailures ?? 0) + 1
@@ -908,6 +1077,12 @@ export class Crawler extends EventEmitter {
         count: typeStats.count + 1,
         bytes: typeStats.bytes + result.size
       }
+      await this.recordWarcFileResponse({
+        url,
+        statusCode: result.statusCode,
+        headers: responseHeaders,
+        filePath: join(this.storage.root, savedPath)
+      })
       this.log('info', `Saved (streamed, ${Math.round(result.size / 1024 / 1024)}MB): ${url}`)
       this.emitStats()
     } catch (err) {
@@ -997,6 +1172,10 @@ export class Crawler extends EventEmitter {
   private delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))
   }
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function formatBytes(bytes: number): string {

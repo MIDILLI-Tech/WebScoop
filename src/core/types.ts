@@ -37,6 +37,8 @@ export interface CrawlConfig {
   jsRenderWaitTime: number
   /** Snapshot XHR/fetch responses as static files (requires JS rendering). */
   captureAjax?: boolean
+  /** Also save a WARC 1.1 archive (.warc.gz) next to the output folder. */
+  exportWarc?: boolean
   chromiumPath?: string
   /** Disable Chromium's process sandbox (only for root/Docker/restricted Linux). */
   chromiumNoSandbox?: boolean
@@ -213,6 +215,7 @@ export function defaultCrawlConfig(): CrawlConfig {
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,
+    exportWarc: false,
     chromiumNoSandbox: false,
     domainRestriction: 'same-host',
     maxExternalDepth: 1,

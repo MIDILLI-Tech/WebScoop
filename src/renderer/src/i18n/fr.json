@@ -128,6 +128,8 @@
     "jsWaitTime": "Délai d'attente après le chargement (ms)",
     "captureAjax": "Enregistrer les réponses AJAX / API",
     "captureAjaxHint": "Enregistre les réponses JSON/texte réussies (2xx) de XHR et fetch (la première par URL) et les rejoue hors ligne dans la page enregistrée",
+    "warc": "Enregistrer aussi une archive WARC",
+    "warcHint": "Enregistre une copie .warc.gz à côté du dossier de téléchargement pour les outils d'archivage comme ReplayWeb.page. Le site hors ligne est créé comme d'habitude.",
     "chromiumRequired": "Nécessite un navigateur Chromium",
     "chromiumDetected": "Chromium détecté : {path}",
     "chromiumNotFound": "Chromium introuvable. Installez Chrome/Chromium ou indiquez le chemin dans les paramètres.",

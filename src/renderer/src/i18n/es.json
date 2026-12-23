@@ -128,6 +128,8 @@
     "jsWaitTime": "Tiempo de espera tras la carga (ms)",
     "captureAjax": "Guardar respuestas AJAX / API",
     "captureAjaxHint": "Guarda las respuestas JSON/texto correctas (2xx) de XHR y fetch (la primera por URL) y las reproduce en la página guardada sin conexión",
+    "warc": "Guardar también un archivo WARC",
+    "warcHint": "Guarda una copia .warc.gz junto a la carpeta de descarga para herramientas de archivo como ReplayWeb.page. El sitio sin conexión se crea como siempre.",
     "chromiumRequired": "Requiere un navegador Chromium",
     "chromiumDetected": "Chromium encontrado: {path}",
     "chromiumNotFound": "No se encontró Chromium. Instala Chrome/Chromium o indica la ruta en Configuración.",
