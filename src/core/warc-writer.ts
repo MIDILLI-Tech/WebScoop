@@ -1,7 +1,10 @@
-import { mkdir, open, readFile, stat, type FileHandle } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { mkdir, open, stat, type FileHandle } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { gzip } from 'node:zlib'
+import { Readable, Writable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { createGzip, gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 
 const gzipAsync = promisify(gzip)
@@ -117,9 +120,10 @@ function normalizeTargetUri(url: string): string {
   }
 }
 
-function buildHttpResponseBlock(input: WarcResponseInput): { block: Buffer; payload: Buffer } {
-  const payload = Buffer.isBuffer(input.body) ? input.body : Buffer.from(input.body ?? '', 'utf-8')
-
+function buildHttpResponseHead(
+  input: Omit<WarcResponseInput, 'body'>,
+  payloadLength: number
+): Buffer {
   const statusCode =
     Number.isInteger(input.statusCode) && input.statusCode >= 100 && input.statusCode <= 599
       ? input.statusCode
@@ -159,30 +163,42 @@ function buildHttpResponseBlock(input: WarcResponseInput): { block: Buffer; payl
     headers.set('content-type', fallback || 'application/octet-stream')
   }
   // Always describe the decoded body we actually store.
-  headers.set('content-length', String(payload.length))
+  headers.set('content-length', String(payloadLength))
 
   const head =
     `HTTP/1.1 ${statusCode} ${reason}\r\n` +
     [...headers.entries()].map(([name, value]) => `${name}: ${value}`).join('\r\n') +
     '\r\n\r\n'
 
-  return { block: Buffer.concat([Buffer.from(head, 'utf-8'), payload]), payload }
+  return Buffer.from(head, 'utf-8')
+}
+
+function buildHttpResponseBlock(input: WarcResponseInput): { block: Buffer; payload: Buffer } {
+  const payload = Buffer.isBuffer(input.body) ? input.body : Buffer.from(input.body ?? '', 'utf-8')
+  const head = buildHttpResponseHead(input, payload.length)
+  return { block: Buffer.concat([head, payload]), payload }
 }
 
 function digest(buffer: Buffer): string {
   return `sha1:${createHash('sha1').update(buffer).digest('base64')}`
 }
 
-interface WarcRecordFields {
+interface WarcRecordHeaderFields {
   type: string
   date: Date
   targetUri?: string
   contentType: string
-  block: Buffer
+  blockLength: number
   extra?: Array<[string, string]>
 }
 
-function buildWarcRecord(fields: WarcRecordFields): Buffer {
+interface WarcRecordFields extends Omit<WarcRecordHeaderFields, 'blockLength'> {
+  block: Buffer
+}
+
+const WARC_RECORD_TRAILER = Buffer.from('\r\n\r\n')
+
+function buildWarcRecordHeader(fields: WarcRecordHeaderFields): Buffer {
   const lines = ['WARC/1.1', `WARC-Type: ${fields.type}`]
   if (fields.targetUri) lines.push(`WARC-Target-URI: ${fields.targetUri}`)
   lines.push(`WARC-Date: ${formatWarcDate(fields.date)}`)
@@ -191,13 +207,18 @@ function buildWarcRecord(fields: WarcRecordFields): Buffer {
   for (const [name, value] of fields.extra ?? []) {
     lines.push(`${name}: ${value}`)
   }
-  lines.push(`Content-Length: ${fields.block.length}`)
+  lines.push(`Content-Length: ${fields.blockLength}`)
   lines.push('', '')
 
+  return Buffer.from(lines.join('\r\n'), 'utf-8')
+}
+
+function buildWarcRecord(fields: WarcRecordFields): Buffer {
+  const { block, ...headerFields } = fields
   return Buffer.concat([
-    Buffer.from(lines.join('\r\n'), 'utf-8'),
-    fields.block,
-    Buffer.from('\r\n\r\n')
+    buildWarcRecordHeader({ ...headerFields, blockLength: block.length }),
+    block,
+    WARC_RECORD_TRAILER
   ])
 }
 
@@ -256,12 +277,14 @@ export class WarcWriter {
     })
   }
 
-  /** Add one HTTP response record whose body is read from disk. */
+  /**
+   * Add one HTTP response record whose body is streamed from disk.
+   * The file is read in chunks twice (first for the SHA-1 digests, then for
+   * the gzip member), so memory use stays constant regardless of file size.
+   */
   addResponseFromFile(input: WarcFileResponseInput): Promise<void> {
     return this.enqueue(async () => {
-      const body = await readFile(input.filePath)
-      const record = this.buildResponseRecord({ ...input, body })
-      await this.writeRecord(record)
+      await this.writeRecordFromFile(input)
       this._responses++
     })
   }
@@ -338,17 +361,83 @@ export class WarcWriter {
     // One gzip member per WARC record. The WARC Content-Length stays the
     // uncompressed block length; the gzip member contains the whole record.
     const compressed = await gzipAsync(record)
+    await this.writeAll(this.handle, compressed)
+    this._records++
+  }
+
+  /** Build and stream a response record whose body lives in a file. */
+  private async writeRecordFromFile(input: WarcFileResponseInput): Promise<void> {
+    if (!this.handle || this.closed) {
+      throw new Error('WARC writer is not open')
+    }
+    const handle = this.handle
+    const info = await stat(input.filePath)
+    if (!info.isFile()) {
+      throw new Error('WARC response body path is not a file')
+    }
+    const bodyLength = info.size
+    const httpHead = buildHttpResponseHead(input, bodyLength)
+
+    // Pass 1: compute both digests without holding the payload in memory.
+    const payloadHash = createHash('sha1')
+    const blockHash = createHash('sha1').update(httpHead)
+    let bytesRead = 0
+    for await (const chunk of createReadStream(input.filePath)) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      bytesRead += buffer.length
+      payloadHash.update(buffer)
+      blockHash.update(buffer)
+    }
+    if (bytesRead !== bodyLength) {
+      throw new Error('WARC response body changed while being read')
+    }
+
+    const warcHead = buildWarcRecordHeader({
+      type: 'response',
+      date: input.date ?? new Date(),
+      targetUri: normalizeTargetUri(input.url),
+      contentType: 'application/http; msgtype=response',
+      blockLength: httpHead.length + bodyLength,
+      extra: [
+        ['WARC-Block-Digest', `sha1:${blockHash.digest('base64')}`],
+        ['WARC-Payload-Digest', `sha1:${payloadHash.digest('base64')}`]
+      ]
+    })
+    const prefix = Buffer.concat([warcHead, httpHead])
+
+    // Pass 2: stream header + body + trailer through one gzip member.
+    const source = Readable.from(
+      (async function* () {
+        yield prefix
+        yield* createReadStream(input.filePath)
+        yield WARC_RECORD_TRAILER
+      })(),
+      { objectMode: false }
+    )
+    const sink = new Writable({
+      write: (chunk: Buffer, _encoding, callback) => {
+        this.writeAll(handle, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)).then(
+          () => callback(),
+          (err) => callback(err instanceof Error ? err : new Error(String(err)))
+        )
+      }
+    })
+    await pipeline(source, createGzip(), sink)
+    this._records++
+  }
+
+  /** Write a buffer fully to the archive handle. */
+  private async writeAll(handle: FileHandle, buffer: Buffer): Promise<void> {
     let offset = 0
-    while (offset < compressed.length) {
-      const { bytesWritten } = await this.handle.write(
-        compressed,
+    while (offset < buffer.length) {
+      const { bytesWritten } = await handle.write(
+        buffer,
         offset,
-        compressed.length - offset
+        buffer.length - offset
       )
       if (bytesWritten <= 0) throw new Error('Failed to write WARC record')
       offset += bytesWritten
     }
-    this._records++
   }
 
   /** Run tasks strictly one after another; a failed task does not block later ones. */

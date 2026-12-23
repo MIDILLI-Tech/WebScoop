@@ -286,12 +286,81 @@ describe('WarcWriter', () => {
     const result = await writer.close()
 
     expect(result.responses).toBe(1)
-    const { records } = readWarcFile(filePath)
+    const { members, records } = readWarcFile(filePath)
+    // Streaming still writes one gzip member per WARC record.
+    expect(members).toHaveLength(2)
     const http = parseHttpResponse(records[1].block)
     expect(http.headers['content-type']).toBe('application/octet-stream')
     expect(http.headers['content-length']).toBe(String(body.length))
     expect(http.body.equals(body)).toBe(true)
+    expect(records[1].headers['Content-Length']).toBe(String(records[1].block.length))
+    expect(records[1].headers['WARC-Block-Digest']).toBe(sha1(records[1].block))
     expect(records[1].headers['WARC-Payload-Digest']).toBe(sha1(body))
+  })
+
+  it('streams large file-backed bodies in record order', async () => {
+    // Bigger than any stream chunk, with non-repeating bytes so gzip has to
+    // process the whole payload.
+    const body = Buffer.alloc(4 * 1024 * 1024)
+    for (let i = 0; i < body.length; i++) body[i] = (i * 31 + (i >> 8)) & 0xff
+    const bodyPath = join(dir, 'large.bin')
+    writeFileSync(bodyPath, body)
+
+    const filePath = join(dir, 'large-stream.warc.gz')
+    const writer = new WarcWriter({ filePath })
+    await writer.open()
+    await Promise.all([
+      writer.addResponse(sampleResponse({ url: 'https://example.com/before', body: 'before' })),
+      writer.addResponseFromFile({
+        url: 'https://example.com/large.bin',
+        statusCode: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+        filePath: bodyPath
+      }),
+      writer.addResponse(sampleResponse({ url: 'https://example.com/after', body: 'after' }))
+    ])
+    const result = await writer.close()
+
+    expect(result.responses).toBe(3)
+    const { members, records } = readWarcFile(filePath)
+    expect(members).toHaveLength(4)
+    expect(records.map((r) => r.headers['WARC-Target-URI'])).toEqual([
+      undefined,
+      'https://example.com/before',
+      'https://example.com/large.bin',
+      'https://example.com/after'
+    ])
+    const large = records[2]
+    expect(Number(large.headers['Content-Length'])).toBe(large.block.length)
+    expect(large.headers['WARC-Block-Digest']).toBe(sha1(large.block))
+    expect(large.headers['WARC-Payload-Digest']).toBe(sha1(body))
+    const http = parseHttpResponse(large.block)
+    expect(http.headers['content-type']).toBe('application/octet-stream')
+    expect(http.headers['content-length']).toBe(String(body.length))
+    expect(http.body.equals(body)).toBe(true)
+    expect(parseHttpResponse(records[3].block).body.toString('utf-8')).toBe('after')
+  })
+
+  it('rejects a missing file-backed body without writing or blocking later records', async () => {
+    const filePath = join(dir, 'missing-body.warc.gz')
+    const writer = new WarcWriter({ filePath })
+    await writer.open()
+    await expect(
+      writer.addResponseFromFile({
+        url: 'https://example.com/missing.bin',
+        statusCode: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+        filePath: join(dir, 'does-not-exist.bin')
+      })
+    ).rejects.toThrow()
+    await writer.addResponse(sampleResponse({ url: 'https://example.com/after-error', body: 'ok' }))
+    const result = await writer.close()
+
+    expect(result.responses).toBe(1)
+    const { members, records } = readWarcFile(filePath)
+    expect(members).toHaveLength(2)
+    expect(records).toHaveLength(2)
+    expect(records[1].headers['WARC-Target-URI']).toBe('https://example.com/after-error')
   })
 
   it('close is idempotent and the writer rejects records after close or before open', async () => {
