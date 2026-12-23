@@ -321,14 +321,14 @@ async function refreshIndexFile(): Promise<void> {
 }
 
 async function openIndexInBrowser(): Promise<void> {
-  const path = indexFilePath.value || (await window.api.getProjectIndexFile(projectId.value).catch(() => null))
-  if (!path) {
-    indexFilePath.value = null
-    return
+  if (!projectId.value) return
+  if (!indexFilePath.value) {
+    await refreshIndexFile()
+    if (!indexFilePath.value) return
   }
   try {
     actionError.value = ''
-    await window.api.openInBrowser(path)
+    await window.api.openProjectInBrowser(projectId.value)
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }

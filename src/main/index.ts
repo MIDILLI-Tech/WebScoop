@@ -6,6 +6,7 @@ import { autoUpdater } from 'electron-updater'
 import { StateManager } from '../core/state-manager'
 import { Scheduler } from '../core/scheduler'
 import { findProjectIndexFile } from '../core/project-index'
+import { resolveMirrorSite, startMirrorServer, type MirrorServer } from '../core/mirror-server'
 import type { AppSettings } from '../core/types'
 import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
@@ -31,6 +32,8 @@ let crawlApi: CrawlHandlerApi | null = null
 let isQuitting = false
 /** Live copy of app settings, updated on every settings:update IPC. */
 let currentSettings: AppSettings | null = null
+/** Loopback HTTP servers that serve opened mirrors in the browser. */
+const mirrorServers = new Map<string, MirrorServer>()
 
 function getDbPath(): string {
   return join(app.getPath('userData'), 'webscoop.db')
@@ -255,9 +258,22 @@ function registerGlobalHandlers(): void {
     return result.canceled ? null : result.filePaths[0]
   })
 
-  // Open file in default browser
-  ipcMain.handle('shell:open-in-browser', async (_event, filePath: string) => {
-    await shell.openPath(filePath)
+  // Open a completed mirror in the default browser through a local HTTP
+  // server. Serving the host's mirror folder (instead of file://) keeps
+  // root-relative paths and client-side routers (for example VitePress)
+  // working while the app is open.
+  ipcMain.handle('project:open-in-browser', async (_event, projectId: string) => {
+    const project = stateManager.getProject(projectId)
+    if (!project) throw new Error('Project not found')
+    const site = await resolveMirrorSite(project.outputDir, project.url)
+    if (!site) throw new Error('Mirror entry page not found')
+    const key = `${site.rootDir}\n${site.entryPath}\n${site.entryFile}`
+    let server = mirrorServers.get(key)
+    if (!server) {
+      server = await startMirrorServer(site)
+      mirrorServers.set(key, server)
+    }
+    await shell.openExternal(server.url)
   })
 
   // Open containing folder
@@ -521,6 +537,10 @@ app.on('before-quit', () => {
     clearTimeout(trayRefreshTimer)
     trayRefreshTimer = null
   }
+  for (const server of mirrorServers.values()) {
+    server.close().catch(() => {})
+  }
+  mirrorServers.clear()
 })
 
 app.on('window-all-closed', () => {

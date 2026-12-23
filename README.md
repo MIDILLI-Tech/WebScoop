@@ -21,6 +21,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **CLI Support** — Scriptable downloads from the terminal with the same engine as the desktop app
 - **JavaScript Rendering** — Capture SPA/JS-heavy sites using your installed Chrome/Chromium via Puppeteer Core
 - **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful JSON/text API responses for offline replay; saved ES-module scripts, including split bundles and dynamic imports, also work offline
+- **Open in Browser** — Completed mirrors open through a built-in loopback HTTP server while WebScoop is open, so root-relative paths and client-side routers (for example VitePress) work. The option appears when the mirror has an `index.html`.
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
 - **Crash-Safe** — Per-file progress persists across crashes and restarts; failed files can be retried with one click
@@ -93,6 +94,8 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | `url-rewriter.test.ts` | URL→file-path mapping, query hashing, illegal-character & Windows reserved-name sanitization, path-length caps, HTML link rewriting, `data:` / `mailto:` / anchor preservation |
 | `state-manager.test.ts` | Project CRUD, URL lifecycle (pending/completed/failed + retry), ETag/Last-Modified validators, schema migration from older DBs, settings persistence, log storage & pruning |
 | `project-index.test.ts` | Locating the local entry page (`index.html` / `index.htm`) for opening a mirrored project in the browser |
+| `mirror-server.test.ts` | Local HTTP mirror server: host-root serving for subdirectory sites, directory redirects, clean URLs, query-string entry pages, MIME types, byte ranges, traversal blocking |
+| `html-parser.test.ts` | Link classification: stylesheets, icons, fonts, `modulepreload` and JS `prefetch`/`preload` chunks |
 | `scheduler.test.ts` | Cron validation, invalid-expression errors, rescheduling, trigger firing, stop/cleanup |
 | `storage.test.ts` | File writing, MIME-based extension fixing (`.php` → `.html`), collision uniquification per owner URL, URL→path mappings, canonical URL matching |
 | `module-inliner.test.ts` | Import rewriting (static, re-export, literal & backtick dynamic imports), `import.meta.url` / `import.meta.resolve()`, root-relative Vite asset rewriting, inlining graphs as `data:` URLs, dynamic-import cycle bridging, runtime `modulepreload` guard injection |
@@ -286,7 +289,7 @@ All three methods are configured per project under **Project Settings → Authen
   - macOS: `~/Library/Application Support/WebScoop/webscoop.db`
   - Linux: `~/.config/WebScoop/webscoop.db`
 - **Downloaded websites** — by default under your OS *Downloads* folder, one subfolder per project (configurable per project and in Settings)
-- **Optional WARC archive** — saved as `<output>.warc.gz` next to the project's download folder when WARC export is enabled
+- **Optional WARC archive** — saved as `<output>.warc.gz` next to the project's download folder (a sibling file, not inside the mirror folder) when WARC export is enabled; the Log tab prints the full path
 
 ## Troubleshooting
 
@@ -294,7 +297,7 @@ All three methods are configured per project under **Project Settings → Authen
 - **Chromium sandbox fails to start** — Chromium keeps its sandbox on by default. If Chromium cannot start as root, in Docker, or on a restricted Linux system, enable **Disable Chromium sandbox** in Settings (or pass `--no-sandbox` to the CLI). Only do this on systems you trust.
 - **Tray icon not showing on Linux** — Your desktop environment must support the StatusNotifierItem/AppIndicator protocol (GNOME needs an extension such as AppIndicator support). Without it, closing the window will simply quit the app.
 - **Some pages look broken offline** — Sites loading assets from third-party domains may need *Domain Restriction* set to "Any domain" in the project filters so those assets get mirrored too.
-- **Saved module-based page still looks broken offline** — Saved module scripts, split chunks and dynamic imports are made to work offline. Some apps still need a local HTTP server: static circular imports, computed dynamic imports, computed asset paths, Web Workers and query-hashed asset names.
+- **Saved module-based page still looks broken offline** — Saved module scripts, split chunks and dynamic imports are made to work offline. For pages that read `location.pathname` or use root-relative URLs (for example VitePress), use **Open in Browser**, which serves the mirror from a local HTTP server while the app is running. Static circular imports, computed dynamic imports, computed asset paths and Web Workers may still need a real web server.
 - **Build fails with a Node version warning** - This project targets Node.js 26 LTS; older versions are unsupported.
 - **`npm run dev` fails with "Electron uninstall"** - Electron's binary was not downloaded. This can happen when npm's `allowScripts` blocks Electron's postinstall. Run `node node_modules/electron/install.js`, then retry `npm run dev`. The `allowScripts` entry for `electron@<version>` should also be present in `package.json`.
 - **"Update check failed" in Settings** — The app queries GitHub Releases; corporate proxies or rate limits can block it. Auto-update itself is unaffected once an installer is published.

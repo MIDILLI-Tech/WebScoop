@@ -422,6 +422,16 @@ html.ui-minimal {
   .ga-4 { gap: 6px !important; }
 }
 
+// Vuetify 4 draws the switch track and the moving thumb outside the
+// density-sized wrapper. Give switches the full footprint width so the track
+// and thumb stay inside their column instead of being clipped from the left
+// by overflow-hidden ancestors (for example v-window) or touching the label.
+.v-switch:not(.v-switch--inset) .v-selection-control {
+  --v-selection-control-size: calc(
+    20px * var(--v-switch-scale, 1) + var(--v-switch-thumb-width, 20px)
+  );
+}
+
 .v-btn--icon {
   border-radius: 4px !important;
 }

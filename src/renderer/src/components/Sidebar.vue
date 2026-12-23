@@ -208,10 +208,10 @@ async function openContextProjectFolder(): Promise<void> {
 }
 
 async function openContextProjectInBrowser(): Promise<void> {
-  const path = contextIndexPath.value
+  const id = contextMenuProjectId.value
   closeContextMenu()
-  if (!path) return
-  await window.api.openInBrowser(path).catch((err) => {
+  if (!id) return
+  await window.api.openProjectInBrowser(id).catch((err) => {
     console.error('Failed to open in browser:', err)
   })
 }

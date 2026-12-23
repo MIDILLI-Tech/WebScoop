@@ -215,7 +215,10 @@ function openFile(filePath: string): void {
 }
 
 function openIndexInBrowser(): void {
-  if (indexPath.value) window.api.openInBrowser(indexPath.value)
+  if (!indexPath.value) return
+  window.api.openProjectInBrowser(props.projectId).catch((err) => {
+    console.error('Failed to open in browser:', err)
+  })
 }
 
 onMounted(refreshTree)

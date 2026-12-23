@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { basename, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { unlink } from 'node:fs/promises'
 import type {
   CrawlProject,
@@ -432,9 +432,9 @@ export class Crawler extends EventEmitter {
         }
       }
 
-      // Use JS renderer for HTML pages if enabled
+      // Use JS renderer for HTML pages (and extensionless SPA routes) if enabled
       let rendered: RenderResult | null = null
-      if (this.renderer && (type === 'html' || type === 'other')) {
+      if (this.renderer && shouldRenderResource(type, url)) {
         try {
           rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
         } catch (err) {
@@ -1171,6 +1171,24 @@ export class Crawler extends EventEmitter {
 
   private delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))
+  }
+}
+
+/**
+ * Decide whether a queued resource should be rendered in the headless browser.
+ * HTML pages always render; "other" URLs render only when they look like a page
+ * (extensionless SPA routes or HTML files). Data files such as JSON or XML must
+ * be downloaded as-is — rendering them makes Chromium save its text-viewer
+ * HTML instead of the real payload.
+ */
+export function shouldRenderResource(type: ResourceType, url: string): boolean {
+  if (type === 'html') return true
+  if (type !== 'other') return false
+  try {
+    const ext = extname(new URL(url).pathname).toLowerCase()
+    return ext === '' || ext === '.html' || ext === '.htm' || ext === '.xhtml'
+  } catch {
+    return false
   }
 }
 

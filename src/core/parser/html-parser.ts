@@ -1,5 +1,6 @@
 import { load, type CheerioAPI } from 'cheerio'
 import type { DiscoveredUrl, ResourceType } from '../types'
+import { guessResourceType } from '../filters'
 import { parseSrcset } from './srcset-parser'
 
 export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
@@ -13,16 +14,23 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
     if (href) push(urls, href, 'html', base, 'href')
   })
 
-  // <link href> (stylesheets, icons, preload)
+  // <link href> (stylesheets, icons, preload, modulepreload, prefetch)
   $('link[href]').each((_, el) => {
     const href = $(el).attr('href')
-    const rel = ($(el).attr('rel') || '').toLowerCase()
+    const relAttr = ($(el).attr('rel') || '').toLowerCase()
     if (!href) return
+    const rel = relAttr.split(/\s+/).filter(Boolean)
     if (rel.includes('stylesheet')) push(urls, href, 'css', base, 'href')
-    else if (rel.includes('icon') || rel.includes('apple-touch')) push(urls, href, 'image', base, 'href')
-    else if (rel === 'preload') {
+    else if (rel.some((token) => token.includes('icon'))) push(urls, href, 'image', base, 'href')
+    else if (rel.includes('modulepreload')) push(urls, href, 'js', base, 'href')
+    else if (rel.includes('preload') || rel.includes('prefetch')) {
       const as = ($(el).attr('as') || '').toLowerCase()
-      const type = asToType(as)
+      // Vite/VitePress emit <link rel="prefetch" href="...js"> without `as`,
+      // and data prefetches use as="fetch". Infer from the URL when `as` does
+      // not name a known resource kind so files are downloaded as-is instead
+      // of being rendered as pages by the headless browser.
+      const byAs = as ? asToType(as) : 'other'
+      const type = byAs !== 'other' ? byAs : guessLinkResourceType(href, base)
       push(urls, href, type, base, 'href')
     } else push(urls, href, 'other', base, 'href')
   })
@@ -166,5 +174,13 @@ function asToType(as: string): ResourceType {
     case 'font': return 'font'
     case 'video': case 'audio': return 'media'
     default: return 'other'
+  }
+}
+
+function guessLinkResourceType(rawUrl: string, base: string): ResourceType {
+  try {
+    return guessResourceType(new URL(rawUrl, base).toString())
+  } catch {
+    return 'other'
   }
 }

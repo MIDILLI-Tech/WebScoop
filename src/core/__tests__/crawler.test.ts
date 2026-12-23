@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Crawler } from '../crawler'
+import { Crawler, shouldRenderResource } from '../crawler'
 import { StateManager } from '../state-manager'
 import { defaultCrawlConfig, defaultStats, type CrawlProject } from '../types'
 
@@ -23,6 +23,18 @@ function makeCrawler(): { crawler: Crawler; sm: StateManager; dir: string } {
   }
   return { crawler: new Crawler(project, sm), sm, dir }
 }
+
+describe('shouldRenderResource', () => {
+  it('renders HTML pages and page-like other URLs, never data or asset files', () => {
+    expect(shouldRenderResource('html', 'https://example.com/page.php')).toBe(true)
+    expect(shouldRenderResource('other', 'https://example.com/app/settings')).toBe(true)
+    expect(shouldRenderResource('other', 'https://example.com/landing.html')).toBe(true)
+    expect(shouldRenderResource('other', 'https://example.com/api/data.json')).toBe(false)
+    expect(shouldRenderResource('other', 'https://example.com/feed.xml')).toBe(false)
+    expect(shouldRenderResource('js', 'https://example.com/app.js')).toBe(false)
+    expect(shouldRenderResource('image', 'https://example.com/logo.png')).toBe(false)
+  })
+})
 
 describe('render failure fallback', () => {
   it('counts render failures and logs a capped warning', () => {

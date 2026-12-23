@@ -1,0 +1,398 @@
+import { createReadStream, existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { findProjectIndexFile } from './project-index'
+import { urlToFilePath } from './url-rewriter'
+
+/**
+ * Local HTTP server for an offline mirror.
+ *
+ * Saved pages are rewritten to relative paths, but real sites also use
+ * root-relative URLs and client-side routers that read location.pathname
+ * (VitePress, SPAs). Those break under file://. Serving <outputDir>/<host>
+ * as the web root reproduces the original URL layout so those pages work
+ * in a regular browser tab while the app is running.
+ */
+
+export interface MirrorSite {
+  /** Directory served as the web root (normally <outputDir>/<hostname>). */
+  rootDir: string
+  /** URL path (plus query) of the entry page, for example "/help/". */
+  entryPath: string
+  /** Absolute local file served for the entry path. */
+  entryFile: string
+}
+
+export interface MirrorServer {
+  /** Full URL of the entry page on the local server. */
+  url: string
+  port: number
+  close(): Promise<void>
+}
+
+export interface MirrorServerOptions {
+  host?: string
+  port?: number
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.xhtml': 'application/xhtml+xml; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.cjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.eot': 'application/vnd.ms-fontobject',
+  '.wasm': 'application/wasm',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.pdf': 'application/pdf',
+  '.zip': 'application/zip',
+  '.gz': 'application/gzip'
+}
+
+function encodeUrlPath(relativePath: string): string {
+  return relativePath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+}
+
+/** URL path for an index file, relative to the served root. */
+function entryPathForFile(rootDir: string, filePath: string): string {
+  const rel = relative(resolve(rootDir), resolve(filePath)).split(sep).join('/')
+  const nestedIndex = /^(.*)\/index\.html?$/i.exec(rel)
+  if (nestedIndex) return `/${encodeUrlPath(nestedIndex[1])}/`
+  if (/^index\.html?$/i.test(rel)) return '/'
+  return `/${encodeUrlPath(rel)}`
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  return (await fileInfo(filePath))?.isFile === true
+}
+
+async function isDirectory(dirPath: string): Promise<boolean> {
+  return (await fileInfo(dirPath))?.isDirectory === true
+}
+
+/**
+ * Resolve the mirror folder and entry page to open for a project. The host
+ * directory is the web root so root-relative URLs (for example VitePress
+ * assets under /help/assets/) map to the saved files. Falls back to the
+ * shallowest saved index page when the start URL's own page is missing.
+ */
+export async function resolveMirrorSite(
+  outputDir: string,
+  projectUrl: string
+): Promise<MirrorSite | null> {
+  if (!outputDir || !existsSync(outputDir)) return null
+
+  let parsed: URL
+  try {
+    parsed = new URL(projectUrl)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+
+  const startRelative = urlToFilePath(projectUrl)
+  const hostFolder = startRelative.split('/')[0]
+  let rootDir = join(outputDir, hostFolder)
+  if (!(await isDirectory(rootDir))) rootDir = outputDir
+
+  const startFile = join(outputDir, startRelative)
+  if (await isFile(startFile)) {
+    return {
+      rootDir,
+      entryPath: `${parsed.pathname || '/'}${parsed.search}`,
+      entryFile: startFile
+    }
+  }
+
+  const fallback = await findProjectIndexFile(outputDir, projectUrl)
+  if (!fallback) return null
+
+  // Keep the entry inside the served root even if the fallback index was
+  // found somewhere else in the output folder.
+  const rel = relative(resolve(rootDir), resolve(fallback))
+  const fallbackRoot = rel.startsWith('..') || isAbsolute(rel) ? outputDir : rootDir
+  return {
+    rootDir: fallbackRoot,
+    entryPath: entryPathForFile(fallbackRoot, fallback),
+    entryFile: fallback
+  }
+}
+
+function decodePathname(pathname: string): string | null {
+  try {
+    const decoded = decodeURIComponent(pathname)
+    return decoded.includes('\0') ? null : decoded
+  } catch {
+    return null
+  }
+}
+
+/** Resolve a URL path inside rootDir; null when it would escape the root. */
+function resolveInside(rootDir: string, urlPath: string): string | null {
+  const root = resolve(rootDir)
+  const candidate = resolve(root, urlPath.replace(/^\/+/, ''))
+  const rel = relative(root, candidate)
+  if (rel === '') return root
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null
+  return candidate
+}
+
+async function findIndexFile(dir: string): Promise<string | null> {
+  for (const name of ['index.html', 'index.htm']) {
+    const candidate = join(dir, name)
+    if (await isFile(candidate)) return candidate
+  }
+  return null
+}
+
+interface FileInfo {
+  isFile: boolean
+  isDirectory: boolean
+  size: number
+}
+
+async function fileInfo(filePath: string): Promise<FileInfo | null> {
+  try {
+    const info = await stat(filePath)
+    return { isFile: info.isFile(), isDirectory: info.isDirectory(), size: info.size }
+  } catch {
+    return null
+  }
+}
+
+function parseRangeHeader(
+  header: string | undefined,
+  size: number
+): { start: number; end: number } | null {
+  if (!header || size <= 0) return null
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!match || (match[1] === '' && match[2] === '')) return null
+
+  let start: number
+  let end: number
+  if (match[1] === '') {
+    const suffix = parseInt(match[2], 10)
+    if (!Number.isFinite(suffix) || suffix <= 0) return null
+    start = Math.max(0, size - suffix)
+    end = size - 1
+  } else {
+    start = parseInt(match[1], 10)
+    end = match[2] === '' ? size - 1 : Math.min(parseInt(match[2], 10), size - 1)
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+    return null
+  }
+  return { start, end }
+}
+
+async function streamFile(
+  filePath: string,
+  res: ServerResponse,
+  range?: { start: number; end: number }
+): Promise<void> {
+  try {
+    await pipeline(createReadStream(filePath, range), res)
+  } catch {
+    res.destroy()
+  }
+}
+
+async function serveFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  filePath: string,
+  size: number
+): Promise<void> {
+  const headers: Record<string, string | number> = {
+    'Content-Type': MIME_TYPES[extname(filePath).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes'
+  }
+
+  const range = parseRangeHeader(req.headers.range, size)
+  if (range) {
+    headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`
+    headers['Content-Length'] = range.end - range.start + 1
+    res.writeHead(206, headers)
+    if (req.method === 'HEAD') {
+      res.end()
+      return
+    }
+    await streamFile(filePath, res, range)
+    return
+  }
+
+  headers['Content-Length'] = size
+  res.writeHead(200, headers)
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  await streamFile(filePath, res)
+}
+
+function sendText(res: ServerResponse, status: number, message: string): void {
+  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
+  res.end(message)
+}
+
+async function handleRequest(
+  site: MirrorSite,
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' })
+    res.end()
+    return
+  }
+
+  let requestUrl: URL
+  try {
+    requestUrl = new URL(req.url || '/', 'http://127.0.0.1')
+  } catch {
+    sendText(res, 400, 'Bad Request')
+    return
+  }
+
+  // Exact entry route: keeps query-hashed start pages working even though
+  // their saved filename contains a hash of the query string.
+  const target = requestUrl.pathname + requestUrl.search
+  if (target === site.entryPath) {
+    const info = await fileInfo(site.entryFile)
+    if (info?.isFile) {
+      await serveFile(req, res, site.entryFile, info.size)
+    } else {
+      sendText(res, 404, 'Not Found')
+    }
+    return
+  }
+
+  const pathname = decodePathname(requestUrl.pathname)
+  if (pathname === null) {
+    sendText(res, 400, 'Bad Request')
+    return
+  }
+
+  const filePath = resolveInside(site.rootDir, pathname)
+  if (!filePath) {
+    sendText(res, 403, 'Forbidden')
+    return
+  }
+
+  const info = await fileInfo(filePath)
+  if (info?.isDirectory) {
+    if (!requestUrl.pathname.endsWith('/')) {
+      res.writeHead(301, { Location: `${requestUrl.pathname}/${requestUrl.search}` })
+      res.end()
+      return
+    }
+    const index = await findIndexFile(filePath)
+    if (!index) {
+      sendText(res, 404, 'Not Found')
+      return
+    }
+    const indexInfo = await fileInfo(index)
+    await serveFile(req, res, index, indexInfo?.size ?? 0)
+    return
+  }
+  if (info?.isFile) {
+    await serveFile(req, res, filePath, info.size)
+    return
+  }
+
+  // Clean URLs: /help/getting-started -> help/getting-started.html
+  if (!requestUrl.pathname.endsWith('/')) {
+    for (const suffix of ['.html', '.htm']) {
+      const candidate = `${filePath}${suffix}`
+      const candidateInfo = await fileInfo(candidate)
+      if (candidateInfo?.isFile) {
+        await serveFile(req, res, candidate, candidateInfo.size)
+        return
+      }
+    }
+  }
+
+  sendText(res, 404, 'Not Found')
+}
+
+/**
+ * Start a loopback-only static server for a mirror. The returned URL opens
+ * the project's entry page; the server stays available until close().
+ */
+export async function startMirrorServer(
+  site: MirrorSite,
+  options: MirrorServerOptions = {}
+): Promise<MirrorServer> {
+  const host = options.host ?? '127.0.0.1'
+  // Only answer requests addressed to this loopback server. This blocks
+  // DNS-rebinding pages that resolve their own hostname to 127.0.0.1.
+  let allowedHosts = new Set<string>()
+  const server = createServer((req, res) => {
+    const hostHeader = (req.headers.host || '').toLowerCase()
+    if (!allowedHosts.has(hostHeader)) {
+      sendText(res, 403, 'Forbidden')
+      return
+    }
+    handleRequest(site, req, res).catch(() => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+      }
+      if (!res.writableEnded) res.end('Internal Server Error')
+    })
+  })
+
+  await new Promise<void>((resolveListen, rejectListen) => {
+    const onError = (err: Error): void => rejectListen(err)
+    server.once('error', onError)
+    server.listen(options.port ?? 0, host, () => {
+      server.off('error', onError)
+      resolveListen()
+    })
+  })
+
+  const address = server.address()
+  const port = address && typeof address === 'object' ? address.port : (options.port ?? 0)
+  allowedHosts = new Set([`${host}:${port}`, `localhost:${port}`, `[::1]:${port}`])
+  return {
+    port,
+    url: `http://${host}:${port}${site.entryPath}`,
+    close: () =>
+      new Promise<void>((resolveClose) => {
+        server.close(() => resolveClose())
+        server.closeAllConnections?.()
+      })
+  }
+}
