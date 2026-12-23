@@ -73,6 +73,7 @@
     "files": "文件",
     "log": "日志",
     "openFolder": "打开文件夹",
+    "openInBrowser": "在浏览器中打开",
     "duplicate": "复制",
     "deletedSuccess": "项目已删除。",
     "unsavedChangesWarning": "有未保存的配置更改。请先保存。",

@@ -69,6 +69,7 @@ export interface WebScoopApi {
   openInExplorer(dirPath: string): Promise<void>
   openExternal(pathOrUrl: string): Promise<void>
   getProjectFiles(projectId: string): Promise<{ tree: any[]; totalFiles: number; totalSize: number } | null>
+  getProjectIndexFile(projectId: string): Promise<string | null>
   getUserDataPath(): Promise<string>
   getDownloadsPath(): Promise<string>
 

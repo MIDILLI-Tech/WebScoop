@@ -73,6 +73,7 @@
     "files": "Archivos",
     "log": "Registro",
     "openFolder": "Abrir carpeta",
+    "openInBrowser": "Abrir en el navegador",
     "duplicate": "Duplicar",
     "deletedSuccess": "Proyecto eliminado.",
     "unsavedChangesWarning": "Tienes cambios de configuración sin guardar. Guárdalos primero.",

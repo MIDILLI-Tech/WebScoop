@@ -44,6 +44,9 @@
           <v-list-item prepend-icon="mdi-folder-open" @click="openOutputDir">
             {{ t('project.openFolder') }}
           </v-list-item>
+          <v-list-item v-if="indexFilePath" prepend-icon="mdi-open-in-new" @click="openIndexInBrowser">
+            {{ t('project.openInBrowser') }}
+          </v-list-item>
           <v-list-item prepend-icon="mdi-content-copy" @click="duplicateProject">
             {{ t('project.duplicate') }}
           </v-list-item>
@@ -154,6 +157,9 @@
     <v-snackbar v-model="showCompleted" color="success" timeout="6000">
       {{ t('project.doneMsg') }}
       <template #actions>
+        <v-btn v-if="indexFilePath" variant="text" @click="openIndexFromSnackbar">
+          {{ t('project.openInBrowser') }}
+        </v-btn>
         <v-btn variant="text" @click="openFolderFromSnackbar">
           {{ t('project.openFolder') }}
         </v-btn>
@@ -189,6 +195,7 @@ const activeTab = ref('config')
 const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
 const actionError = ref('')
+const indexFilePath = ref<string | null>(null)
 const showCompleted = ref(false)
 const confirmLeave = ref(false)
 let pendingLeave: RouteLocationNormalized | null = null
@@ -301,6 +308,37 @@ function openOutputDir(): void {
   }
 }
 
+async function refreshIndexFile(): Promise<void> {
+  if (!projectId.value) {
+    indexFilePath.value = null
+    return
+  }
+  try {
+    indexFilePath.value = await window.api.getProjectIndexFile(projectId.value)
+  } catch {
+    indexFilePath.value = null
+  }
+}
+
+async function openIndexInBrowser(): Promise<void> {
+  const path = indexFilePath.value || (await window.api.getProjectIndexFile(projectId.value).catch(() => null))
+  if (!path) {
+    indexFilePath.value = null
+    return
+  }
+  try {
+    actionError.value = ''
+    await window.api.openInBrowser(path)
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
+function openIndexFromSnackbar(): void {
+  showCompleted.value = false
+  openIndexInBrowser()
+}
+
 function openFolderFromSnackbar(): void {
   showCompleted.value = false
   openOutputDir()
@@ -359,6 +397,7 @@ onMounted(() => {
   if (projectId.value) {
     projectStore.loadProject(projectId.value).then(() => {
       ensureDefaultTabForProjectStatus()
+      refreshIndexFile()
     })
   }
 })
@@ -367,6 +406,7 @@ watch(projectId, (id) => {
   if (id) {
     projectStore.loadProject(id).then(() => {
       ensureDefaultTabForProjectStatus()
+      refreshIndexFile()
     })
     activeTab.value = 'config'
     hasUnsavedConfig.value = false
@@ -375,6 +415,7 @@ watch(projectId, (id) => {
 
 watch(() => project.value?.status, () => {
   ensureDefaultTabForProjectStatus()
+  refreshIndexFile()
 })
 
 // Auto-switch to progress when crawl starts; on end refresh the project row
@@ -384,6 +425,7 @@ watch(() => downloadStore.isRunning(projectId.value), (running, prev) => {
     activeTab.value = 'progress'
   } else if (prev) {
     projectStore.loadProject(projectId.value).catch(() => {})
+    refreshIndexFile()
     if (downloadStore.consumeCompleted(projectId.value)) {
       showCompleted.value = true
     }

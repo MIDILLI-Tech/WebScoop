@@ -222,7 +222,16 @@
           <v-btn
             icon="mdi-folder-open"
             variant="tonal"
+            :title="t('project.openFolder')"
             @click="openOutputDir"
+          />
+          <v-btn
+            v-if="indexFilePath"
+            icon="mdi-open-in-new"
+            color="primary"
+            variant="tonal"
+            :title="t('project.openInBrowser')"
+            @click="openIndexInBrowser"
           />
         </div>
       </v-col>
@@ -235,7 +244,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
 import { useProjectStore } from '../stores/project-store'
@@ -249,6 +258,7 @@ const props = defineProps<{
 }>()
 
 const elapsed = computed(() => downloadStore.getElapsed(props.projectId))
+const indexFilePath = ref<string | null>(null)
 const actionError = ref('')
 const showActionError = computed({
   get: () => !!actionError.value,
@@ -431,6 +441,42 @@ async function openOutputDir(): Promise<void> {
     actionError.value = err?.message || String(err)
   }
 }
+
+async function refreshIndexFile(): Promise<void> {
+  try {
+    indexFilePath.value = await window.api.getProjectIndexFile(props.projectId)
+  } catch {
+    indexFilePath.value = null
+  }
+}
+
+async function openIndexInBrowser(): Promise<void> {
+  const path = indexFilePath.value || (await window.api.getProjectIndexFile(props.projectId).catch(() => null))
+  if (!path) {
+    indexFilePath.value = null
+    return
+  }
+  try {
+    actionError.value = ''
+    await window.api.openInBrowser(path)
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
+onMounted(refreshIndexFile)
+
+watch(() => props.projectId, refreshIndexFile)
+watch(() => downloadStore.isRunning(props.projectId), (running) => {
+  if (!running) refreshIndexFile()
+})
+watch(
+  () => [
+    projectStore.getProjectById(props.projectId)?.status,
+    projectStore.getProjectById(props.projectId)?.outputDir
+  ],
+  refreshIndexFile
+)
 
 function openDownloadUrl(url: string): void {
   if (!url) return

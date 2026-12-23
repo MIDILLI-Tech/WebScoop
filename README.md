@@ -92,6 +92,7 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | `filters.test.ts` | Resource-type guessing, domain restriction (`same-host` / `same-domain` / multi-label suffixes like `com.tr`), depth limits, pattern & extension filters, MIME filters |
 | `url-rewriter.test.ts` | URL→file-path mapping, query hashing, illegal-character & Windows reserved-name sanitization, path-length caps, HTML link rewriting, `data:` / `mailto:` / anchor preservation |
 | `state-manager.test.ts` | Project CRUD, URL lifecycle (pending/completed/failed + retry), ETag/Last-Modified validators, schema migration from older DBs, settings persistence, log storage & pruning |
+| `project-index.test.ts` | Locating the local entry page (`index.html` / `index.htm`) for opening a mirrored project in the browser |
 | `scheduler.test.ts` | Cron validation, invalid-expression errors, rescheduling, trigger firing, stop/cleanup |
 | `storage.test.ts` | File writing, MIME-based extension fixing (`.php` → `.html`), collision uniquification per owner URL, URL→path mappings, canonical URL matching |
 | `module-inliner.test.ts` | Import rewriting (static, re-export, literal & backtick dynamic imports), `import.meta.url` / `import.meta.resolve()`, root-relative Vite asset rewriting, inlining graphs as `data:` URLs, dynamic-import cycle bridging, runtime `modulepreload` guard injection |

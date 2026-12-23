@@ -73,6 +73,7 @@
     "files": "Arquivos",
     "log": "Log",
     "openFolder": "Abrir pasta",
+    "openInBrowser": "Abrir no navegador",
     "duplicate": "Duplicar",
     "deletedSuccess": "Projeto excluído.",
     "unsavedChangesWarning": "Há alterações de configuração não salvas. Salve primeiro.",

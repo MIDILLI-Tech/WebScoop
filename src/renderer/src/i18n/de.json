@@ -73,6 +73,7 @@
     "files": "Dateien",
     "log": "Protokoll",
     "openFolder": "Ordner öffnen",
+    "openInBrowser": "Im Browser öffnen",
     "duplicate": "Duplizieren",
     "deletedSuccess": "Projekt gelöscht.",
     "unsavedChangesWarning": "Es gibt nicht gespeicherte Konfigurationsänderungen. Speichern Sie zuerst.",

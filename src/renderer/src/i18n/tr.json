@@ -73,6 +73,7 @@
     "files": "Dosyalar",
     "log": "Günlük",
     "openFolder": "Klasörü Aç",
+    "openInBrowser": "Tarayıcıda Aç",
     "duplicate": "Çoğalt",
     "deletedSuccess": "Proje silindi.",
     "unsavedChangesWarning": "Kaydedilmemiş yapılandırma değişiklikleri var. Önce kaydedin.",

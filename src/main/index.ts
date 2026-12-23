@@ -5,6 +5,7 @@ import { optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
 import { StateManager } from '../core/state-manager'
 import { Scheduler } from '../core/scheduler'
+import { findProjectIndexFile } from '../core/project-index'
 import type { AppSettings } from '../core/types'
 import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
@@ -281,6 +282,13 @@ function registerGlobalHandlers(): void {
       const openError = await shell.openPath(pathOrUrl)
       if (openError) throw new Error(openError)
     }
+  })
+
+  // Locate the entry page (index.html/index.htm) for opening the mirror in a browser
+  ipcMain.handle('project:get-index-file', async (_event, projectId: string) => {
+    const project = stateManager.getProject(projectId)
+    if (!project) return null
+    return findProjectIndexFile(project.outputDir, project.url)
   })
 
   // Get project file tree

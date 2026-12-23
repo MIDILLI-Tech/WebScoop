@@ -10,7 +10,7 @@
         clearable
         class="flex-grow-1 mr-2"
       />
-      <v-btn icon="mdi-open-in-new" variant="text" @click="openIndexInBrowser" :title="t('fileTree.openInBrowser')" />
+      <v-btn v-if="indexPath" icon="mdi-open-in-new" variant="text" @click="openIndexInBrowser" :title="t('fileTree.openInBrowser')" />
       <v-btn icon="mdi-folder-open" variant="text" @click="openRootDir" :title="t('fileTree.openFolder')" />
       <v-btn icon="mdi-refresh" variant="text" @click="refreshTree" :title="t('common.refresh')" />
     </div>
@@ -98,6 +98,22 @@ const expandedDirs = ref<Set<string>>(new Set())
 const filteredTree = computed(() => {
   if (!search.value) return tree.value
   return filterTree(tree.value, search.value.toLowerCase())
+})
+
+const indexPath = computed(() => {
+  const findIndex = (nodes: TreeNode[]): string | null => {
+    for (const node of nodes) {
+      if (!node.isDir && /^index\.html?$/i.test(node.name)) return node.path
+    }
+    for (const node of nodes) {
+      if (node.isDir && node.children) {
+        const found = findIndex(node.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  return findIndex(tree.value)
 })
 
 /** Flatten tree into a linear list, respecting expanded state */
@@ -199,29 +215,7 @@ function openFile(filePath: string): void {
 }
 
 function openIndexInBrowser(): void {
-  if (!props.outputDir) return
-  // Find the first HTML file (index.html) in the output directory
-  const findIndex = (nodes: TreeNode[]): string | null => {
-    for (const node of nodes) {
-      if (!node.isDir && /^index\.html?$/i.test(node.name)) return node.path
-    }
-    // Check subdirectories if not found at root
-    for (const node of nodes) {
-      if (node.isDir && node.children) {
-        const found = findIndex(node.children)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  const indexPath = findIndex(tree.value)
-  if (indexPath) {
-    window.api.openInBrowser(indexPath)
-  } else if (tree.value.length > 0) {
-    // Fallback: open the first file
-    const firstFile = tree.value.find(n => !n.isDir)
-    if (firstFile) window.api.openInBrowser(firstFile.path)
-  }
+  if (indexPath.value) window.api.openInBrowser(indexPath.value)
 }
 
 onMounted(refreshTree)

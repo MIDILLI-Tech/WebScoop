@@ -54,6 +54,7 @@ const api = {
   openInExplorer: (dirPath: string) => ipcRenderer.invoke('shell:open-in-explorer', dirPath),
   openExternal: (pathOrUrl: string) => ipcRenderer.invoke('shell:open-external', pathOrUrl),
   getProjectFiles: (projectId: string) => ipcRenderer.invoke('project:get-files', projectId),
+  getProjectIndexFile: (projectId: string) => ipcRenderer.invoke('project:get-index-file', projectId),
   getUserDataPath: () => ipcRenderer.invoke('app:get-user-data-path'),
   getDownloadsPath: () => ipcRenderer.invoke('app:get-downloads-path'),
 

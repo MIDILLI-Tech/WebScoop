@@ -73,6 +73,7 @@
     "files": "Files",
     "log": "Log",
     "openFolder": "Open Folder",
+    "openInBrowser": "Open in Browser",
     "duplicate": "Duplicate",
     "deletedSuccess": "Project deleted.",
     "unsavedChangesWarning": "You have unsaved config changes. Save first.",

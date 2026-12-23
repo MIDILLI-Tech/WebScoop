@@ -67,6 +67,13 @@
           {{ t('project.openFolder') }}
         </v-list-item>
         <v-list-item
+          v-if="contextIndexPath"
+          prepend-icon="mdi-open-in-new"
+          @click="openContextProjectInBrowser"
+        >
+          {{ t('project.openInBrowser') }}
+        </v-list-item>
+        <v-list-item
           prepend-icon="mdi-content-copy"
           @click="duplicateContextProject"
         >
@@ -150,6 +157,7 @@ const search = ref('')
 const contextMenuOpen = ref(false)
 const contextMenuTarget = ref<[number, number]>([0, 0])
 const contextMenuProjectId = ref('')
+const contextIndexPath = ref<string | null>(null)
 const confirmDelete = ref(false)
 const showDeletedNotice = ref(false)
 
@@ -158,7 +166,13 @@ const contextProject = computed(() => projectStore.getProjectById(contextMenuPro
 function showContextMenu(event: MouseEvent, projectId: string): void {
   contextMenuTarget.value = [event.clientX, event.clientY]
   contextMenuProjectId.value = projectId
+  contextIndexPath.value = null
   contextMenuOpen.value = true
+  window.api.getProjectIndexFile(projectId).then((path) => {
+    if (contextMenuProjectId.value === projectId) contextIndexPath.value = path
+  }).catch(() => {
+    if (contextMenuProjectId.value === projectId) contextIndexPath.value = null
+  })
 }
 
 async function deleteContextProject(): Promise<void> {
@@ -179,6 +193,7 @@ async function deleteContextProject(): Promise<void> {
 
 function closeContextMenu(): void {
   contextMenuOpen.value = false
+  contextIndexPath.value = null
 }
 
 function cloneForIpc<T>(value: T): T {
@@ -190,6 +205,15 @@ async function openContextProjectFolder(): Promise<void> {
   closeContextMenu()
   if (!project?.outputDir) return
   window.api.openExternal(project.outputDir)
+}
+
+async function openContextProjectInBrowser(): Promise<void> {
+  const path = contextIndexPath.value
+  closeContextMenu()
+  if (!path) return
+  await window.api.openInBrowser(path).catch((err) => {
+    console.error('Failed to open in browser:', err)
+  })
 }
 
 async function duplicateContextProject(): Promise<void> {
