@@ -4,7 +4,10 @@
  *   through the injected AJAX bridge;
  * - an ES module graph page (static import with query + literal dynamic
  *   import) executes from file:// after inlining, and relative assets
- *   resolved via import.meta.url load from the saved local files.
+ *   resolved via import.meta.url load from the saved local files;
+ * - a Vite-style module graph (dynamic-import cycle back to the entry chunk,
+ *   import.meta.resolve and root-relative new URL('/assets/...', import.meta.url))
+ *   executes offline and resolves its assets to saved local files.
  *
  * Chromium is launched with --no-sandbox because this is a local test harness
  * for fixture files; the app itself keeps the sandbox on by default.
@@ -17,11 +20,13 @@ import { JsRenderer } from '../../src/core/renderer'
 
 async function main(): Promise<void> {
   const files = process.argv.slice(2)
-  if (files.length < 2) {
-    console.error('Usage: tsx tests/react-spa/offline-check.ts <home.html> <chunk.html>')
+  if (files.length < 3) {
+    console.error(
+      'Usage: tsx tests/react-spa/offline-check.ts <home.html> <chunk.html> <vite-cycle.html>'
+    )
     process.exit(1)
   }
-  const [homeFile, chunkFile] = files
+  const [homeFile, chunkFile, viteFile] = files
 
   const chromiumPath = process.env.CHROMIUM_PATH || (await JsRenderer.findChromiumPath())
   if (!chromiumPath) {
@@ -180,6 +185,92 @@ async function main(): Promise<void> {
     )
     check('Module page has no runtime errors', chunkErrors.length === 0, chunkErrors.join(' | '))
     await chunk.close()
+
+    // ---- Vite-style module graph page ----
+    const vitePage = await browser.newPage()
+    const viteErrors: string[] = []
+    vitePage.on('pageerror', (err) =>
+      viteErrors.push(err instanceof Error ? err.message : String(err))
+    )
+    await vitePage.goto(pathToFileURL(resolve(viteFile)).href, { waitUntil: 'load' })
+    await vitePage
+      .waitForFunction(
+        () => (document.getElementById('out')?.textContent || '').includes('vite-cycle-ok'),
+        { timeout: 15_000 }
+      )
+      .catch(() => {})
+
+    const viteResult = await vitePage.evaluate(async () => {
+      const w = window as unknown as Record<string, unknown>
+      const img = document.getElementById('hero') as HTMLImageElement | null
+      let imageLoaded = false
+      if (img) {
+        if (!img.complete) {
+          await new Promise<void>((resolvePromise) => {
+            img.addEventListener('load', () => resolvePromise(), { once: true })
+            img.addEventListener('error', () => resolvePromise(), { once: true })
+            setTimeout(resolvePromise, 3000)
+          })
+        }
+        imageLoaded = img.complete && img.naturalWidth > 0
+      }
+      const outEl = document.getElementById('out')
+      return {
+        out: outEl?.textContent || '',
+        outColor: outEl ? getComputedStyle(outEl).color : '',
+        entryRan: w.__viteFixtureEntryRan === true,
+        lazyRan: w.__viteFixtureLazyRan === true,
+        lazyResult:
+          typeof w.__viteFixtureLazyResult === 'string' ? w.__viteFixtureLazyResult : null,
+        heroUrl: typeof w.__viteFixtureHeroUrl === 'string' ? w.__viteFixtureHeroUrl : null,
+        resolvedCssUrl:
+          typeof w.__viteFixtureResolvedCssUrl === 'string'
+            ? w.__viteFixtureResolvedCssUrl
+            : null,
+        imageLoaded
+      }
+    })
+
+    check(
+      'Vite-style dynamic-import cycle executes from file://',
+      viteResult.entryRan &&
+        viteResult.lazyRan &&
+        viteResult.lazyResult === 'vite-cycle-ok-lazy' &&
+        viteResult.out === 'vite-cycle-ok|vite-cycle-ok-lazy',
+      viteResult.out
+    )
+    const viteHeroFile = savedFilePath(viteResult.heroUrl)
+    check(
+      "Root-relative new URL('/assets/...', import.meta.url) uses the saved local file",
+      Boolean(
+        viteHeroFile &&
+          existsSync(viteHeroFile) &&
+          readFileSync(viteHeroFile, 'utf-8').includes('data-fixture="vite-hero"')
+      ),
+      viteResult.heroUrl ?? String(viteResult.heroUrl)
+    )
+    check('Root-relative module asset loads in the page from file://', viteResult.imageLoaded)
+    const viteCssFile = savedFilePath(viteResult.resolvedCssUrl)
+    check(
+      "import.meta.resolve('/assets/...') resolves to the saved local file",
+      Boolean(
+        viteCssFile &&
+          existsSync(viteCssFile) &&
+          readFileSync(viteCssFile, 'utf-8').includes('vite-fixture-css')
+      ),
+      viteResult.resolvedCssUrl ?? String(viteResult.resolvedCssUrl)
+    )
+    check(
+      'Vite-style stylesheet loads offline',
+      viteResult.outColor === 'rgb(25, 118, 210)',
+      viteResult.outColor
+    )
+    check(
+      'Vite-style module page has no runtime errors',
+      viteErrors.length === 0,
+      viteErrors.join(' | ')
+    )
+    await vitePage.close()
   } finally {
     await browser.close()
   }

@@ -89,10 +89,12 @@ try {
   const homeFile = path.join(hostDir, 'index.html')
   const aboutFile = path.join(hostDir, 'about', 'index.html')
   const chunkFile = path.join(hostDir, 'chunk.html')
+  const viteFile = path.join(hostDir, 'vite-cycle.html')
   const pixelFile = path.join(hostDir, 'modules', 'pixel.svg')
   const homeHtml = existsSync(homeFile) ? readFileSync(homeFile, 'utf-8') : ''
   const aboutHtml = existsSync(aboutFile) ? readFileSync(aboutFile, 'utf-8') : ''
   const chunkHtml = existsSync(chunkFile) ? readFileSync(chunkFile, 'utf-8') : ''
+  const viteHtml = existsSync(viteFile) ? readFileSync(viteFile, 'utf-8') : ''
 
   check('Home page was saved', existsSync(homeFile), homeFile)
   check('Home HTML contains React-rendered heading', homeHtml.includes('React SPA fixture — Home'))
@@ -136,6 +138,14 @@ try {
     chunkFile
   )
   check('Relative module asset was saved', existsSync(pixelFile), pixelFile)
+  check('Vite-style module graph page was saved', existsSync(viteFile), viteFile)
+  check(
+    'Vite-style module graph page inlines its module script and drops modulepreload',
+    viteHtml.includes('data:text/javascript;base64,') &&
+      !/<script[^>]+type=["']module["'][^>]+src=/i.test(viteHtml) &&
+      !/rel=["']?modulepreload/i.test(viteHtml),
+    viteFile
+  )
 
   const jsonFiles = findFiles(hostDir, '.json')
   const itemsSnapshot = jsonFiles.find((file) => readFileSync(file, 'utf-8').includes('Alpha Widget'))
@@ -149,7 +159,8 @@ try {
     'tsx',
     path.join(repoRoot, 'tests', 'react-spa', 'offline-check.ts'),
     homeFile,
-    chunkFile
+    chunkFile,
+    viteFile
   ])
   if (offline.stdout) console.log(offline.stdout.trim())
   if (offline.stderr) console.error(offline.stderr.trim())

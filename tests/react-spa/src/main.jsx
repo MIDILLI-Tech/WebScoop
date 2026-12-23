@@ -54,6 +54,9 @@ function HomePage() {
       <p>
         <a href="/chunk.html">Module graph test page</a>
       </p>
+      <p>
+        <a href="/vite-cycle.html">Vite module graph test page</a>
+      </p>
       <h2>Items loaded from /api/items</h2>
       {items ? (
         <ul>

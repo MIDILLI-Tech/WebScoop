@@ -41,21 +41,43 @@ function sendJson(res, payload, delayMs) {
 }
 
 export async function startFixtureServer(port = 0) {
-  const [bundle, indexHtml, chunkHtml, entryJs, depJs, lazyJs, pixelSvg] = await Promise.all([
+  const [
+    bundle,
+    indexHtml,
+    chunkHtml,
+    viteHtml,
+    entryJs,
+    depJs,
+    lazyJs,
+    pixelSvg,
+    viteEntryJs,
+    viteLazyJs,
+    viteHeroSvg,
+    viteCss
+  ] = await Promise.all([
     getBundle(),
     readFile(path.join(here, 'index.html'), 'utf-8'),
     readFile(path.join(here, 'chunk.html'), 'utf-8'),
+    readFile(path.join(here, 'vite-cycle.html'), 'utf-8'),
     readFile(path.join(here, 'modules', 'entry.js'), 'utf-8'),
     readFile(path.join(here, 'modules', 'dep.js'), 'utf-8'),
     readFile(path.join(here, 'modules', 'lazy.js'), 'utf-8'),
-    readFile(path.join(here, 'modules', 'pixel.svg'), 'utf-8')
+    readFile(path.join(here, 'modules', 'pixel.svg'), 'utf-8'),
+    readFile(path.join(here, 'assets', 'index-fixture.js'), 'utf-8'),
+    readFile(path.join(here, 'assets', 'LazyPanel-fixture.js'), 'utf-8'),
+    readFile(path.join(here, 'assets', 'hero.svg'), 'utf-8'),
+    readFile(path.join(here, 'assets', 'lazy.css'), 'utf-8')
   ])
 
   const staticFiles = {
     '/modules/entry.js': { contentType: 'text/javascript; charset=utf-8', body: entryJs },
     '/modules/dep.js': { contentType: 'text/javascript; charset=utf-8', body: depJs },
     '/modules/lazy.js': { contentType: 'text/javascript; charset=utf-8', body: lazyJs },
-    '/modules/pixel.svg': { contentType: 'image/svg+xml', body: pixelSvg }
+    '/modules/pixel.svg': { contentType: 'image/svg+xml', body: pixelSvg },
+    '/assets/index-fixture.js': { contentType: 'text/javascript; charset=utf-8', body: viteEntryJs },
+    '/assets/LazyPanel-fixture.js': { contentType: 'text/javascript; charset=utf-8', body: viteLazyJs },
+    '/assets/hero.svg': { contentType: 'image/svg+xml', body: viteHeroSvg },
+    '/assets/lazy.css': { contentType: 'text/css; charset=utf-8', body: viteCss }
   }
 
   const server = createServer((req, res) => {
@@ -89,6 +111,14 @@ export async function startFixtureServer(port = 0) {
         'cache-control': 'no-store'
       })
       res.end(chunkHtml)
+      return
+    }
+    if (pathname === '/vite-cycle.html') {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store'
+      })
+      res.end(viteHtml)
       return
     }
     if (Object.prototype.hasOwnProperty.call(staticFiles, pathname)) {
