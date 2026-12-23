@@ -20,7 +20,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **Single Page Download** — Grab just one page with all its dependencies (UI preset or `--single` CLI flag)
 - **CLI Support** — Scriptable downloads from the terminal with the same engine as the desktop app
 - **JavaScript Rendering** — Capture SPA/JS-heavy sites using your installed Chrome/Chromium via Puppeteer Core
-- **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful JSON/text API responses for offline replay. Saved ES-module scripts, including split bundles and dynamic imports, run from `file://` with their assets and styles.
+- **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful JSON/text API responses for offline replay. Saved ES-module scripts, including split bundles and dynamic imports, also work offline.
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
 - **Crash-Safe** — Progress is persisted per file; after a crash or restart the crawl continues where it left off, and failed files can be retried with one click
