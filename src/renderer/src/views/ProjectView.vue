@@ -154,9 +154,34 @@
     </v-snackbar>
 
     <!-- Crawl completed -->
-    <v-snackbar v-model="showCompleted" color="success" timeout="6000">
-      {{ t('project.doneMsg') }}
+    <v-snackbar v-model="showCompleted" color="success" timeout="9000">
+      <div class="d-flex flex-column ga-1 py-1">
+        <span>{{ t('project.doneMsg') }}</span>
+        <div v-if="warcInfo?.path" class="text-caption warc-snackbar-line">
+          <div class="d-flex align-center ga-2">
+            <v-icon
+              :icon="warcInfo.status === 'saved' ? 'mdi-archive-outline' : 'mdi-alert-outline'"
+              size="14"
+            />
+            <span class="font-weight-bold">{{ warcSnackbarLabel }}</span>
+            <span v-if="warcInfo.status === 'saved'" class="text-medium-emphasis">
+              · {{ warcInfo.responses }} · {{ formatWarcBytes(warcInfo.bytes) }}
+            </span>
+          </div>
+          <div class="mono text-caption warc-snackbar-path" :title="warcInfo.path">
+            {{ warcInfo.path }}
+          </div>
+        </div>
+      </div>
       <template #actions>
+        <v-btn
+          v-if="warcInfo?.path"
+          variant="text"
+          prepend-icon="mdi-folder-open-outline"
+          @click="showWarcFromSnackbar"
+        >
+          {{ t('warc.showWarcInFolder') }}
+        </v-btn>
         <v-btn v-if="indexFilePath" variant="text" @click="openIndexFromSnackbar">
           {{ t('project.openInBrowser') }}
         </v-btn>
@@ -184,6 +209,7 @@ import DownloadForm from '../components/DownloadForm.vue'
 import ProgressView from '../components/ProgressView.vue'
 import FileTree from '../components/FileTree.vue'
 import LogViewer from '../components/LogViewer.vue'
+import { formatBytes as formatWarcBytes, revealWarc, warcStatusLabel } from '../utils/warc'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -196,6 +222,7 @@ const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
 const actionError = ref('')
 const indexFilePath = ref<string | null>(null)
+const warcInfo = computed(() => downloadStore.getWarcInfo(projectId.value))
 const showCompleted = ref(false)
 const confirmLeave = ref(false)
 let pendingLeave: RouteLocationNormalized | null = null
@@ -339,6 +366,16 @@ function openIndexFromSnackbar(): void {
   openIndexInBrowser()
 }
 
+const warcSnackbarLabel = computed(() => warcStatusLabel(warcInfo.value, t))
+
+async function showWarcFromSnackbar(): Promise<void> {
+  try {
+    await revealWarc(warcInfo.value?.path)
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
 function openFolderFromSnackbar(): void {
   showCompleted.value = false
   openOutputDir()
@@ -439,5 +476,14 @@ watch(() => downloadStore.isRunning(projectId.value), (running, prev) => {
   white-space: normal !important;
   overflow: visible !important;
   text-overflow: unset !important;
+}
+
+.warc-snackbar-line {
+  opacity: 0.95;
+}
+.warc-snackbar-path {
+  word-break: break-all;
+  line-height: 1.25;
+  opacity: 0.9;
 }
 </style>

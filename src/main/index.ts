@@ -6,7 +6,7 @@ import { autoUpdater } from 'electron-updater'
 import { StateManager } from '../core/state-manager'
 import { Scheduler } from '../core/scheduler'
 import { findProjectIndexFile } from '../core/project-index'
-import { resolveMirrorSite, startMirrorServer, type MirrorServer } from '../core/mirror-server'
+import { createMirrorServerRegistry, resolveMirrorSite } from '../core/mirror-server'
 import type { AppSettings } from '../core/types'
 import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
@@ -32,8 +32,8 @@ let crawlApi: CrawlHandlerApi | null = null
 let isQuitting = false
 /** Live copy of app settings, updated on every settings:update IPC. */
 let currentSettings: AppSettings | null = null
-/** Loopback HTTP servers that serve opened mirrors in the browser. */
-const mirrorServers = new Map<string, MirrorServer>()
+/** Loopback HTTP servers that serve opened mirrors in the browser, keyed by project. */
+const mirrorServers = createMirrorServerRegistry()
 
 function getDbPath(): string {
   return join(app.getPath('userData'), 'webscoop.db')
@@ -267,18 +267,20 @@ function registerGlobalHandlers(): void {
     if (!project) throw new Error('Project not found')
     const site = await resolveMirrorSite(project.outputDir, project.url)
     if (!site) throw new Error('Mirror entry page not found')
-    const key = `${site.rootDir}\n${site.entryPath}\n${site.entryFile}`
-    let server = mirrorServers.get(key)
-    if (!server) {
-      server = await startMirrorServer(site)
-      mirrorServers.set(key, server)
-    }
+    // Reuses the running server when the mirror folder is unchanged and
+    // replaces it when the project now points at another folder.
+    const server = await mirrorServers.open(projectId, site)
     await shell.openExternal(server.url)
   })
 
-  // Open containing folder
-  ipcMain.handle('shell:open-in-explorer', async (_event, dirPath: string) => {
-    shell.showItemInFolder(dirPath)
+  // Reveal a file (or open its folder) in the system file manager
+  ipcMain.handle('shell:open-in-explorer', async (_event, targetPath: string) => {
+    if (existsSync(targetPath)) {
+      shell.showItemInFolder(targetPath)
+      return
+    }
+    const dir = dirname(targetPath)
+    if (existsSync(dir)) await shell.openPath(dir)
   })
 
   // Open path or URL externally (folder, file, or URL)
@@ -489,7 +491,16 @@ app.whenReady().then(() => {
       currentSettings = updated
       refreshTrayMenu()
     },
-    () => refreshTrayMenu()
+    () => refreshTrayMenu(),
+    {
+      onProjectDeleted: (projectId) => {
+        const alive = stateManager.getAllProjects().map((p) => p.id)
+        mirrorServers.closeProjects({ projectId, alive }).catch(() => {})
+      },
+      onProjectFolderChanged: (projectId) => {
+        mirrorServers.closeProjects({ projectId }).catch(() => {})
+      }
+    }
   )
   crawlApi = registerCrawlHandlers(stateManager, () => mainWindow, {
     onStateChange: () => refreshTrayMenu(),
@@ -537,10 +548,7 @@ app.on('before-quit', () => {
     clearTimeout(trayRefreshTimer)
     trayRefreshTimer = null
   }
-  for (const server of mirrorServers.values()) {
-    server.close().catch(() => {})
-  }
-  mirrorServers.clear()
+  mirrorServers.closeAll().catch(() => {})
 })
 
 app.on('window-all-closed', () => {

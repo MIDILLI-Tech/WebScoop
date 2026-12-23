@@ -396,3 +396,78 @@ export async function startMirrorServer(
       })
   }
 }
+
+/**
+ * Keeps track of the loopback servers opened for projects so they can be
+ * reused, closed when a project is deleted, and refreshed when a project's
+ * mirror folder changes.
+ */
+export interface MirrorServerRegistry {
+  /** Return the live server for this site, starting one if needed. */
+  open(projectId: string, site: MirrorSite): Promise<MirrorServer>
+  /** Close the server opened for `projectId` or for any project not in `aliveProjectIds`. */
+  closeProjects(options: { projectId?: string; alive?: Iterable<string> }): Promise<void>
+  /** Close every open server. */
+  closeAll(): Promise<void>
+  /** Number of open servers (for tests). */
+  size(): number
+}
+
+export function createMirrorServerRegistry(): MirrorServerRegistry {
+  const servers = new Map<string, { key: string; server: MirrorServer }>()
+
+  async function closeEntry(projectId: string): Promise<void> {
+    const entry = servers.get(projectId)
+    if (!entry) return
+    servers.delete(projectId)
+    await entry.server.close().catch(() => {})
+  }
+
+  // Serialize opens per project so a quick double click or a folder change
+  // racing with an open never leaves two servers for the same project.
+  const opening = new Map<string, Promise<MirrorServer>>()
+
+  return {
+    async open(projectId: string, site: MirrorSite): Promise<MirrorServer> {
+      const key = `${site.rootDir}\n${site.entryPath}\n${site.entryFile}`
+      const pending = opening.get(projectId)
+      if (pending) {
+        try {
+          const result = await pending
+          if (servers.get(projectId)?.key === key) return result
+        } catch {
+          /* previous open failed; retry below */
+        }
+      }
+      const task = (async () => {
+        const existing = servers.get(projectId)
+        if (existing && existing.key === key) return existing.server
+        // Folder changed (or first open): the old server must not keep serving
+        // the previous folder.
+        if (existing) await closeEntry(projectId)
+        const server = await startMirrorServer(site)
+        servers.set(projectId, { key, server })
+        return server
+      })()
+      opening.set(projectId, task)
+      try {
+        return await task
+      } finally {
+        if (opening.get(projectId) === task) opening.delete(projectId)
+      }
+    },
+
+    async closeProjects({ projectId, alive }): Promise<void> {
+      const keep = alive ? new Set(alive) : null
+      for (const id of Array.from(servers.keys())) {
+        if (id === projectId || (keep && !keep.has(id))) await closeEntry(id)
+      }
+    },
+
+    async closeAll(): Promise<void> {
+      for (const projectId of Array.from(servers.keys())) await closeEntry(projectId)
+    },
+
+    size: () => servers.size
+  }
+}

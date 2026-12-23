@@ -2,7 +2,7 @@ import { ipcMain, app, Notification, type BrowserWindow } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StateManager } from '../../core/state-manager'
-import { Crawler } from '../../core/crawler'
+import { Crawler, type WarcExportResult } from '../../core/crawler'
 import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject, CrawlStats } from '../../core/types'
 import { mainT } from '../i18n'
@@ -55,8 +55,26 @@ export function registerCrawlHandlers(
     return candidates.find((candidate) => existsSync(candidate))
   }
 
+  /**
+   * Completion notification text. When a WARC archive was written, its full
+   * path is appended on its own line so it is easy to find and copy.
+   */
+  function buildCompletionBody(
+    lang: string,
+    projectName: string,
+    warc?: WarcExportResult | null
+  ): string {
+    let body = mainT(lang, 'notifications.downloadComplete', { project: projectName })
+    if (warc?.status === 'saved') {
+      body += `\n${mainT(lang, 'warc.warcSaved')}: ${warc.path}`
+    } else if (warc?.status === 'failed' && warc.path) {
+      body += `\n${mainT(lang, 'warc.warcFailed')}: ${warc.path}`
+    }
+    return body
+  }
+
   /** OS notification when a crawl finishes while the user isn't watching. */
-  function notifyComplete(projectId: string): void {
+  function notifyComplete(projectId: string, warc?: WarcExportResult | null): void {
     const win = getMainWindow()
     if (win && win.isFocused() && win.isVisible()) return
     const project = stateManager.getProject(projectId)
@@ -64,9 +82,7 @@ export function registerCrawlHandlers(
     const icon = getNotificationIcon()
     const notification = new Notification({
       title: 'WebScoop',
-      body: mainT(lang, 'notifications.downloadComplete', {
-        project: project?.name || projectId
-      }),
+      body: buildCompletionBody(lang, project?.name || projectId, warc),
       ...(icon ? { icon } : {})
     })
     notification.on('click', () => {
@@ -141,7 +157,17 @@ export function registerCrawlHandlers(
         callbacks.onProgress?.()
       } else if (event.type === 'crawl-complete') {
         mainWindow?.setProgressBar(-1)
-        notifyComplete(projectId)
+        // Publish the WARC outcome before the completion event so the renderer
+        // shows the archive path in the completion notice.
+        const warc = crawler.getWarcResult()
+        if (warc) {
+          mainWindow?.webContents.send('crawl:event', projectId, {
+            type: 'warc-export',
+            data: warc,
+            timestamp: new Date().toISOString()
+          })
+        }
+        notifyComplete(projectId, warc)
         notifyStateChange()
       } else if (event.type === 'crawl-error') {
         mainWindow?.setProgressBar(-1)

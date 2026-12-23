@@ -333,5 +333,14 @@
     "kilobytes": "КБ",
     "megabytes": "МБ",
     "gigabytes": "ГБ"
+  },
+  "warc": {
+    "copyWarcPath": "Скопировать путь WARC",
+    "showWarcInFolder": "Показать в папке",
+    "warcPath": "Файл WARC",
+    "warcSaved": "Архив WARC сохранён",
+    "warcIncomplete": "Архив WARC неполный",
+    "warcFailed": "Ошибка архива WARC",
+    "warcEmpty": "Архив WARC не создан (файлы не захвачены)"
   }
 }

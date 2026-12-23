@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { request } from 'node:http'
 import { dirname, join } from 'node:path'
-import { resolveMirrorSite, startMirrorServer, type MirrorServer } from '../mirror-server'
+import { createMirrorServerRegistry, resolveMirrorSite, startMirrorServer, type MirrorServer } from '../mirror-server'
 import { urlToFilePath } from '../url-rewriter'
 
 const dirs: string[] = []
@@ -178,5 +178,82 @@ describe('startMirrorServer', () => {
     expect(partial.status).toBe(206)
     expect(partial.headers.get('content-range')).toBe('bytes 1-3/22')
     expect(await partial.text()).toBe('xpo')
+  })
+})
+
+describe('MirrorServerRegistry', () => {
+  it('closes the open server for a deleted project and frees its port', async () => {
+    const outputDir = makeTempDir()
+    const root = join(outputDir, 'example.com')
+    write(join(root, 'index.html'), '<h1>Home</h1>')
+    const site = (await resolveMirrorSite(outputDir, 'https://example.com/'))!
+    const registry = createMirrorServerRegistry()
+
+    const server = await registry.open('p1', site)
+    expect(registry.size()).toBe(1)
+    const port = server.port
+    expect((await fetch(`http://127.0.0.1:${port}/index.html`)).status).toBe(200)
+
+    await registry.closeProjects({ projectId: 'p1' })
+    expect(registry.size()).toBe(0)
+    await expect(fetch(`http://127.0.0.1:${port}/index.html`)).rejects.toThrow()
+  })
+
+  it('replaces the server when a project points at a different folder', async () => {
+    const dirA = makeTempDir()
+    const dirB = makeTempDir()
+    write(join(dirA, 'example.com', 'index.html'), '<h1>Folder A</h1>')
+    write(join(dirB, 'example.com', 'index.html'), '<h1>Folder B</h1>')
+    const siteA = (await resolveMirrorSite(dirA, 'https://example.com/'))!
+    const siteB = (await resolveMirrorSite(dirB, 'https://example.com/'))!
+    const registry = createMirrorServerRegistry()
+
+    const first = await registry.open('p1', siteA)
+    const firstPort = first.port
+    expect(await (await fetch(`http://127.0.0.1:${firstPort}/index.html`)).text()).toContain('Folder A')
+
+    const second = await registry.open('p1', siteB)
+    expect(registry.size()).toBe(1)
+    expect(await (await fetch(`http://127.0.0.1:${second.port}/index.html`)).text()).toContain('Folder B')
+    await expect(fetch(`http://127.0.0.1:${firstPort}/index.html`)).rejects.toThrow()
+
+    // Same folder again: the live server is reused, not restarted.
+    const again = await registry.open('p1', siteB)
+    expect(again).toBe(second)
+  })
+
+  it('prunes servers whose projects no longer exist but keeps the others', async () => {
+    const dir = makeTempDir()
+    write(join(dir, 'example.com', 'index.html'), '<h1>Home</h1>')
+    const site = (await resolveMirrorSite(dir, 'https://example.com/'))!
+    const registry = createMirrorServerRegistry()
+
+    const kept = await registry.open('kept', site)
+    const gone = await registry.open('gone', site)
+    await registry.closeProjects({ alive: ['kept'] })
+
+    expect(registry.size()).toBe(1)
+    expect((await fetch(`http://127.0.0.1:${kept.port}/index.html`)).status).toBe(200)
+    await expect(fetch(`http://127.0.0.1:${gone.port}/index.html`)).rejects.toThrow()
+
+    await registry.closeAll()
+    expect(registry.size()).toBe(0)
+  })
+
+  it('reuses one server for concurrent opens of the same project', async () => {
+    const dir = makeTempDir()
+    write(join(dir, 'example.com', 'index.html'), '<h1>Home</h1>')
+    const site = (await resolveMirrorSite(dir, 'https://example.com/'))!
+    const registry = createMirrorServerRegistry()
+
+    const [a, b, c] = await Promise.all([
+      registry.open('p1', site),
+      registry.open('p1', site),
+      registry.open('p1', site)
+    ])
+    expect(b).toBe(a)
+    expect(c).toBe(a)
+    expect(registry.size()).toBe(1)
+    await registry.closeAll()
   })
 })

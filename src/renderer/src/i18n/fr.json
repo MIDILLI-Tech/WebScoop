@@ -333,5 +333,14 @@
     "kilobytes": "Ko",
     "megabytes": "Mo",
     "gigabytes": "Go"
+  },
+  "warc": {
+    "copyWarcPath": "Copier le chemin WARC",
+    "showWarcInFolder": "Afficher dans le dossier",
+    "warcPath": "Fichier WARC",
+    "warcSaved": "Archive WARC enregistrée",
+    "warcIncomplete": "Archive WARC incomplète",
+    "warcFailed": "Archive WARC en échec",
+    "warcEmpty": "Archive WARC non créée (aucun fichier capturé)"
   }
 }

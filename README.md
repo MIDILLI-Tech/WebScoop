@@ -21,7 +21,7 @@ Open-source, cross-platform website mirroring tool for offline browsing. A moder
 - **CLI Support** — Scriptable downloads from the terminal with the same engine as the desktop app
 - **JavaScript Rendering** — Capture SPA/JS-heavy sites using your installed Chrome/Chromium via Puppeteer Core
 - **SPA & AJAX Snapshots** — Optional `--ajax` / "Capture AJAX / API responses" setting saves successful JSON/text API responses for offline replay; saved ES-module scripts, including split bundles and dynamic imports, also work offline
-- **Open in Browser** — Completed mirrors open through a built-in loopback HTTP server while WebScoop is open, so root-relative paths and client-side routers (for example VitePress) work. The option appears when the mirror has an `index.html`.
+- **Open in Browser** — Completed mirrors open through a built-in loopback HTTP server while WebScoop is open, so root-relative paths and client-side routers (for example VitePress) work. The option appears when the mirror has an `index.html`. The server closes when the project is deleted or its folder changes.
 - **Smart URL Rewriting** — All links converted to relative local paths after the crawl for seamless offline browsing
 - **Resume & Pause** — Interrupt and continue downloads without losing progress (survives app restarts)
 - **Crash-Safe** — Per-file progress persists across crashes and restarts; failed files can be retried with one click

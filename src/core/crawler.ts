@@ -918,14 +918,15 @@ export class Crawler extends EventEmitter {
     this.warc = writer
     try {
       await writer.open()
-      this.log('info', `WARC archive enabled: ${path}`)
+      this.log('info', `WARC archive enabled: ${path}`, path)
     } catch (err) {
       // Keep the writer: finalizeWarc() closes the handle, removes an empty
       // archive and records the failure for the CLI.
       this.warcError = errorMessage(err)
       this.log(
         'warn',
-        `WARC archive could not be opened: ${this.warcError}. Continuing without WARC export.`
+        `WARC archive could not be opened: ${this.warcError}. Continuing without WARC export.`,
+        path
       )
     }
   }
@@ -979,7 +980,7 @@ export class Crawler extends EventEmitter {
         this.warcResult = { status: 'failed', path, responses: 0, bytes: 0, error }
       } else {
         this.warcResult = { status: 'empty', path, responses: 0, bytes: 0 }
-        this.log('info', 'WARC archive not created: no files were captured')
+        this.log('info', 'WARC archive not created: no files were captured', path)
       }
       return
     }
@@ -994,7 +995,8 @@ export class Crawler extends EventEmitter {
       }
       this.log(
         'warn',
-        `WARC archive incomplete: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)}); ${error}`
+        `WARC archive incomplete: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)}); ${error}`,
+        result.path
       )
       return
     }
@@ -1007,7 +1009,8 @@ export class Crawler extends EventEmitter {
     }
     this.log(
       'info',
-      `WARC archive saved: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)})`
+      `WARC archive saved: ${result.path} (${result.responses} responses, ${formatBytes(result.bytes)})`,
+      result.path
     )
   }
 

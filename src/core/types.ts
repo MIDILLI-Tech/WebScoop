@@ -159,6 +159,7 @@ export type CrawlEventType =
   | 'crawl-resumed'
   | 'crawl-error'
   | 'stats-update'
+  | 'warc-export'
   | 'log'
 
 export interface LogEntry {

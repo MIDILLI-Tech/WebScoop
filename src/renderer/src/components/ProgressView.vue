@@ -234,6 +234,43 @@
             @click="openIndexInBrowser"
           />
         </div>
+
+        <!-- WARC archive location (when the export ran) -->
+        <v-alert
+          v-if="warcInfo && warcInfo.path"
+          :type="warcAlertType"
+          variant="tonal"
+          density="compact"
+          class="mt-3 warc-alert"
+          :icon="warcInfo.status === 'saved' ? 'mdi-archive-outline' : 'mdi-alert-outline'"
+        >
+          <div class="d-flex align-center ga-2 mb-1 flex-wrap">
+            <span class="text-body-2 font-weight-bold">{{ warcAlertLabel }}</span>
+            <span v-if="warcInfo.status === 'saved'" class="text-caption text-medium-emphasis">
+              {{ warcInfo.responses }} · {{ formatWarcBytes(warcInfo.bytes) }}
+            </span>
+          </div>
+          <div class="warc-path mono text-caption" :title="warcInfo.path">{{ warcInfo.path }}</div>
+          <div class="d-flex ga-2 mt-2 flex-wrap">
+            <v-btn
+              size="small"
+              variant="tonal"
+              color="primary"
+              prepend-icon="mdi-folder-open-outline"
+              @click="showWarcInFolder"
+            >
+              {{ t('warc.showWarcInFolder') }}
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="tonal"
+              prepend-icon="mdi-content-copy"
+              @click="copyWarc"
+            >
+              {{ t('warc.copyWarcPath') }}
+            </v-btn>
+          </div>
+        </v-alert>
       </v-col>
     </v-row>
 
@@ -247,6 +284,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
+import { copyWarcPath, formatBytes as formatWarcBytes, revealWarc, warcStatusLabel } from '../utils/warc'
 import { useProjectStore } from '../stores/project-store'
 
 const { t } = useI18n()
@@ -259,6 +297,7 @@ const props = defineProps<{
 
 const elapsed = computed(() => downloadStore.getElapsed(props.projectId))
 const indexFilePath = ref<string | null>(null)
+const warcInfo = computed(() => downloadStore.getWarcInfo(props.projectId))
 const actionError = ref('')
 const showActionError = computed({
   get: () => !!actionError.value,
@@ -462,6 +501,34 @@ async function openIndexInBrowser(): Promise<void> {
     actionError.value = err?.message || String(err)
   }
 }
+
+const warcAlertType = computed<'success' | 'warning' | 'error' | 'info'>(() => {
+  if (warcInfo.value?.status === 'saved') return 'success'
+  if (warcInfo.value?.status === 'failed') return 'warning'
+  return 'info'
+})
+
+const warcAlertLabel = computed(() => warcStatusLabel(warcInfo.value, t))
+
+/**
+ * Show the archive in its folder. `shell.showItemInFolder` silently does
+ * nothing when the file is missing (for example after a fresh crawl removed
+ * an empty archive), so fall back to opening the parent folder.
+ */
+async function showWarcInFolder(): Promise<void> {
+  try {
+    actionError.value = ''
+    await revealWarc(warcInfo.value?.path)
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
+function copyWarc(): void {
+  copyWarcPath(warcInfo.value?.path)
+}
+
+
 
 onMounted(refreshIndexFile)
 

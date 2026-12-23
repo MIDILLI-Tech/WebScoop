@@ -333,5 +333,14 @@
     "kilobytes": "KB",
     "megabytes": "MB",
     "gigabytes": "GB"
+  },
+  "warc": {
+    "copyWarcPath": "复制 WARC 路径",
+    "showWarcInFolder": "在文件夹中显示",
+    "warcPath": "WARC 文件",
+    "warcSaved": "WARC 归档已保存",
+    "warcIncomplete": "WARC 归档不完整",
+    "warcFailed": "WARC 归档失败",
+    "warcEmpty": "未创建 WARC 归档（未捕获文件）"
   }
 }

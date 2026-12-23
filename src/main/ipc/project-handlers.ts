@@ -5,11 +5,19 @@ import type { Scheduler } from '../../core/scheduler'
 import type { CrawlProject, AppSettings } from '../../core/types'
 import { defaultCrawlConfig, defaultStats, defaultAppSettings } from '../../core/types'
 
+export interface ProjectHandlerCallbacks {
+  /** Close the loopback mirror server of a deleted project. */
+  onProjectDeleted?: (projectId: string) => void
+  /** Close the mirror server when a project's mirror folder changes. */
+  onProjectFolderChanged?: (projectId: string) => void
+}
+
 export function registerProjectHandlers(
   stateManager: StateManager,
   scheduler: Scheduler,
   onSettingsChanged?: (settings: AppSettings) => void,
-  onProjectsChanged?: () => void
+  onProjectsChanged?: () => void,
+  callbacks?: ProjectHandlerCallbacks
 ): void {
   // Keep the live Scheduler in sync whenever a project's schedule changes.
   function syncScheduler(project: CrawlProject): void {
@@ -60,10 +68,15 @@ export function registerProjectHandlers(
   })
 
   ipcMain.handle('project:update', (_event, id: string, updates: Partial<CrawlProject>) => {
+    const before = stateManager.getProject(id)
     stateManager.updateProject(id, updates)
     const updated = stateManager.getProject(id)
     if (updated && updates.schedule !== undefined) {
       syncScheduler(updated)
+    }
+    // A changed mirror folder must not keep serving the old folder.
+    if (before && updated && (before.outputDir !== updated.outputDir || before.url !== updated.url)) {
+      callbacks?.onProjectFolderChanged?.(id)
     }
     onProjectsChanged?.()
     return updated
@@ -72,6 +85,7 @@ export function registerProjectHandlers(
   ipcMain.handle('project:delete', (_event, id: string) => {
     scheduler.unscheduleProject(id)
     stateManager.deleteProject(id)
+    callbacks?.onProjectDeleted?.(id)
     onProjectsChanged?.()
   })
 

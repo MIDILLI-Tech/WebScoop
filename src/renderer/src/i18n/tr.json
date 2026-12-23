@@ -333,5 +333,14 @@
     "kilobytes": "KB",
     "megabytes": "MB",
     "gigabytes": "GB"
+  },
+  "warc": {
+    "copyWarcPath": "WARC yolunu kopyala",
+    "showWarcInFolder": "Klasörde Göster",
+    "warcPath": "WARC dosyası",
+    "warcSaved": "WARC arşivi kaydedildi",
+    "warcIncomplete": "WARC arşivi eksik",
+    "warcFailed": "WARC arşivi başarısız",
+    "warcEmpty": "WARC arşivi oluşturulmadı (yakalanan dosya yok)"
   }
 }

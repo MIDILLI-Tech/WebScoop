@@ -59,18 +59,41 @@
       class="log-container"
     >
       <template #default="{ item }">
-        <div class="log-entry d-flex align-center" :class="`log-${item.level}`">
+        <div class="log-entry d-flex align-center" :class="[`log-${item.level}`, { 'log-entry--warc': isWarcEntry(item) }]">
           <span class="log-time mono text-grey mr-2">{{ formatTime(item.timestamp) }}</span>
           <v-icon
-            :icon="levelIcon(item.level)"
-            :color="levelColor(item.level)"
+            :icon="isWarcEntry(item) ? 'mdi-archive-outline' : levelIcon(item.level)"
+            :color="isWarcEntry(item) ? 'primary' : levelColor(item.level)"
             size="14"
             class="mr-1"
           />
           <span class="text-caption text-truncate" :title="item.message">{{ item.message }}</span>
-          <span v-if="item.url" class="text-caption text-grey ml-auto text-truncate" style="max-width: 200px" :title="item.url">
+          <span
+            v-if="item.url"
+            class="text-caption ml-auto text-truncate"
+            :class="isWarcEntry(item) ? 'log-warc-url' : 'text-grey'"
+            style="max-width: 200px"
+            :title="item.url"
+          >
             {{ item.url }}
           </span>
+          <template v-if="isWarcEntry(item)">
+            <v-btn
+              icon="mdi-folder-open-outline"
+              size="x-small"
+              variant="text"
+              class="ml-1"
+              :title="t('warc.showWarcInFolder')"
+              @click.stop="revealWarc(item.url)"
+            />
+            <v-btn
+              icon="mdi-content-copy"
+              size="x-small"
+              variant="text"
+              :title="t('warc.copyWarcPath')"
+              @click.stop="copyWarcPath(item.url)"
+            />
+          </template>
         </div>
       </template>
     </v-virtual-scroll>
@@ -81,6 +104,7 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
+import { copyWarcPath, revealWarc } from '../utils/warc'
 
 const { t } = useI18n()
 const downloadStore = useDownloadStore()
@@ -116,6 +140,11 @@ function formatTime(ts: number): string {
 
 function levelIcon(level: string): string {
   return level === 'error' ? 'mdi-alert-circle' : level === 'warn' ? 'mdi-alert' : 'mdi-information'
+}
+
+/** WARC lifecycle lines carry the archive path in `url`; highlight them. */
+function isWarcEntry(entry: { message: string; url?: string }): boolean {
+  return !!entry.url && /^WARC archive /.test(entry.message)
 }
 
 function levelColor(level: string): string {
@@ -186,4 +215,14 @@ watch(
 }
 .log-error { color: rgb(var(--v-theme-error)); }
 .log-warn { color: rgb(var(--v-theme-warning)); }
+.log-entry--warc {
+  background: rgba(var(--v-theme-primary), 0.08);
+  border-left: 3px solid rgb(var(--v-theme-primary));
+  padding-left: 5px;
+}
+.log-entry--warc .log-warc-url {
+  color: rgb(var(--v-theme-primary));
+  font-family: 'Cascadia Code', 'Consolas', 'Monaco', monospace;
+  font-size: 11px;
+}
 </style>

@@ -333,5 +333,14 @@
     "kilobytes": "KB",
     "megabytes": "MB",
     "gigabytes": "GB"
+  },
+  "warc": {
+    "copyWarcPath": "Copy WARC path",
+    "showWarcInFolder": "Show in Folder",
+    "warcPath": "WARC file",
+    "warcSaved": "WARC archive saved",
+    "warcIncomplete": "WARC archive incomplete",
+    "warcFailed": "WARC archive failed",
+    "warcEmpty": "WARC archive not created (no files captured)"
   }
 }

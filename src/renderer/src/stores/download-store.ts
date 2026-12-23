@@ -23,6 +23,38 @@ interface LogEntry {
   timestamp: number
 }
 
+/** Result of the optional WARC export for the last crawl of a project. */
+export interface WarcExportInfo {
+  status: 'saved' | 'empty' | 'failed'
+  path: string
+  responses: number
+  bytes: number
+  error?: string
+}
+
+export function warcInfoFromLog(entry: LogEntry): WarcExportInfo | null {
+  const path = entry.url
+  if (!path || !entry.message.startsWith('WARC archive ')) return null
+  if (entry.message.includes('WARC archive saved')) {
+    const sizeMatch = /(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)\)/.exec(entry.message)
+    const responses = /(\d+) responses/.exec(entry.message)
+    const factor: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
+    return {
+      status: 'saved',
+      path,
+      responses: responses ? Number(responses[1]) : 0,
+      bytes: sizeMatch ? Math.round(parseFloat(sizeMatch[1]) * (factor[sizeMatch[2]] ?? 1)) : 0
+    }
+  }
+  if (entry.message.includes('WARC archive incomplete')) {
+    return { status: 'failed', path, responses: 0, bytes: 0, error: entry.message }
+  }
+  if (entry.message.includes('WARC archive not created')) {
+    return { status: 'empty', path, responses: 0, bytes: 0 }
+  }
+  return { status: 'failed', path, responses: 0, bytes: 0, error: entry.message }
+}
+
 interface ActiveFile {
   url: string
   filename: string
@@ -77,6 +109,8 @@ export const useDownloadStore = defineStore('download', () => {
   const outputDirMap = ref<Record<string, string>>({})
   const elapsedMap = ref<Record<string, number>>({})
   const justCompleted = ref<Set<string>>(new Set())
+  /** Latest WARC export outcome per project (path shown in the UI). */
+  const warcMap = ref<Record<string, WarcExportInfo>>({})
   const _elapsedTimers = new Map<string, ReturnType<typeof setInterval>>()
   const maxLogEntries = 10_000
 
@@ -158,6 +192,7 @@ export const useDownloadStore = defineStore('download', () => {
       const rows = await window.api.getProjectLogs(projectId)
       if (Array.isArray(rows) && rows.length > 0 && !logsMap.value[projectId]?.length) {
         logsMap.value[projectId] = rows as LogEntry[]
+        seedWarcFromLogs(projectId, rows as LogEntry[])
       }
     } catch { /* non-fatal */ }
   }
@@ -174,6 +209,9 @@ export const useDownloadStore = defineStore('download', () => {
 
   function handleCrawlEvent(projectId: string, event: { type: string; data: any }): void {
     switch (event.type) {
+      case 'warc-export':
+        warcMap.value[projectId] = event.data as WarcExportInfo
+        break
       case 'stats-update':
         statsMap.value[projectId] = event.data as CrawlStats
         // Do not override a user pause with in-flight stats updates.
@@ -220,6 +258,27 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  /**
+   * Rebuild the WARC location from persisted logs after an app restart. The
+   * crawler logs the archive path as the `url` of its WARC lifecycle lines.
+   */
+  function seedWarcFromLogs(projectId: string, rows: LogEntry[]): void {
+    if (warcMap.value[projectId]) return
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const entry = rows[i]
+      if (!entry.url || !entry.message.startsWith('WARC archive ')) continue
+      const info = warcInfoFromLog(entry)
+      if (info) {
+        warcMap.value[projectId] = info
+        return
+      }
+    }
+  }
+
+  function getWarcInfo(projectId: string): WarcExportInfo | null {
+    return warcMap.value[projectId] ?? null
+  }
+
   function clearLogs(projectId: string): void {
     logsMap.value[projectId] = []
   }
@@ -255,6 +314,7 @@ export const useDownloadStore = defineStore('download', () => {
       byType: {}
     }
     activeFilesMap.value[projectId] = []
+    delete warcMap.value[projectId]
 
     const result = await window.api.startCrawl(projectId)
     if (result?.success) {
@@ -366,6 +426,7 @@ export const useDownloadStore = defineStore('download', () => {
     setConcurrency,
     setRequestDelay,
     setDownloadSpeedLimit,
-    setOutputDir
+    setOutputDir,
+    getWarcInfo
   }
 })
