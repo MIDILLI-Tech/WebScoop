@@ -199,6 +199,16 @@ export interface AppSettings {
 /*  Default values                                                     */
 /* ------------------------------------------------------------------ */
 
+/** A file saved by this or an earlier crawl run, as kept in the URL state. */
+export interface SavedFile {
+  url: string
+  /** Path relative to the output root. */
+  localPath: string
+  contentType: string | null
+  /** True once the links inside the file point to local paths. */
+  rewritten: boolean
+}
+
 export const DEFAULT_USER_AGENT =
   'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)'
 

@@ -39,6 +39,8 @@ export class FileStorage {
   private outputDir: string
   private writtenFiles = new Map<string, string>() // url -> localPath
   private pathOwners = new Map<string, string>() // relativePath -> owner url
+  private originalUrls = new Map<string, string>() // canonical url -> url as crawled
+  private restoredUrls = new Set<string>() // canonical urls saved by an earlier run
 
   constructor(outputDir: string) {
     this.outputDir = outputDir
@@ -107,7 +109,7 @@ export class FileStorage {
     if (ownerUrl) {
       const owner = this.pathOwners.get(finalPath)
       if (owner && owner !== ownerUrl) {
-        finalPath = this.uniquePath(finalPath)
+        finalPath = this.uniquePath(finalPath, ownerUrl)
       }
       this.pathOwners.set(finalPath, ownerUrl)
     }
@@ -132,12 +134,13 @@ export class FileStorage {
     return relativePath
   }
 
-  private uniquePath(path: string): string {
+  private uniquePath(path: string, ownerUrl: string): string {
     const ext = extname(path)
     const base = ext ? path.slice(0, -ext.length) : path
     for (let i = 1; ; i++) {
       const candidate = `${base}_${i}${ext}`
-      if (!this.pathOwners.has(candidate)) return candidate
+      const owner = this.pathOwners.get(candidate)
+      if (!owner || owner === ownerUrl) return candidate
     }
   }
 
@@ -145,7 +148,30 @@ export class FileStorage {
    * Register a URL → local path mapping (for URL rewriting).
    */
   register(url: string, localPath: string): void {
-    this.writtenFiles.set(this.canonicalUrl(url), localPath)
+    const key = this.canonicalUrl(url)
+    this.writtenFiles.set(key, localPath)
+    this.originalUrls.set(key, url)
+    this.restoredUrls.delete(key)
+  }
+
+  /**
+   * Register a file saved by an earlier crawl run, so links to it can be
+   * rewritten and a new download of the same URL reuses its path.
+   */
+  restore(url: string, localPath: string): void {
+    this.register(url, localPath)
+    this.pathOwners.set(localPath, url)
+    this.restoredUrls.add(this.canonicalUrl(url))
+  }
+
+  /** True when the URL was only saved by an earlier run, not by this one. */
+  isRestored(url: string): boolean {
+    return this.restoredUrls.has(this.canonicalUrl(url))
+  }
+
+  /** The URL as crawled (keeps a trailing slash, which matters as a base URL). */
+  getOriginalUrl(url: string): string {
+    return this.originalUrls.get(this.canonicalUrl(url)) ?? url
   }
 
   /**

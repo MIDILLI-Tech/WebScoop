@@ -67,3 +67,23 @@ describe('FileStorage url mappings', () => {
     expect(storage.root).toBe(dir)
   })
 })
+
+describe('FileStorage restored files', () => {
+  it('reuses the path of a URL saved by an earlier run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'webscoop-restore-'))
+    try {
+      const storage = new FileStorage(dir)
+      storage.restore('https://example.com/a', 'page.html')
+      storage.restore('https://example.com/b/', 'page_1.html')
+      expect(storage.isRestored('https://example.com/b')).toBe(true)
+      expect(storage.getOriginalUrl('https://example.com/b')).toBe('https://example.com/b/')
+
+      const saved = await storage.save('page.html', Buffer.from('b'), 'text/html', 'https://example.com/b/')
+      expect(saved).toBe('page_1.html')
+      storage.register('https://example.com/b/', saved)
+      expect(storage.isRestored('https://example.com/b/')).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

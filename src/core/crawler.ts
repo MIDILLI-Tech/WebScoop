@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { basename, extname, join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import type {
   CrawlProject,
@@ -59,6 +60,8 @@ export class Crawler extends EventEmitter {
   private activeCount = 0
   /** url -> content-type of saved files (tiny; used for post-processing) */
   private savedContentTypes = new Map<string, string>()
+  /** Files from an earlier run whose links were already rewritten. */
+  private alreadyRewritten = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
   /** Captured AJAX snapshots newly written to disk during this crawl. */
@@ -160,6 +163,7 @@ export class Crawler extends EventEmitter {
     if (pendingUrls.length > 0) {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
       this.queue.markSeen(completedUrls)
+      this.restoreSavedFiles()
       for (const pu of pendingUrls) {
         this.queue.enqueue({
           url: pu.url,
@@ -177,6 +181,7 @@ export class Crawler extends EventEmitter {
       // requests (If-None-Match / If-Modified-Since). Unchanged files come
       // back as 304 and are skipped; new links are discovered from pages.
       this.log('info', `Incremental update: checking ${completedUrls.length} known URLs for changes`)
+      this.restoreSavedFiles()
       this.queue.enqueue({
         url: this.project.url,
         parentUrl: null,
@@ -349,6 +354,19 @@ export class Crawler extends EventEmitter {
   }
 
   /* ---- Private methods ---- */
+
+  /**
+   * Load the URL -> file mappings of earlier runs. Without them, a resumed or
+   * incremental crawl cannot link to files it does not download again.
+   */
+  private restoreSavedFiles(): void {
+    for (const file of this.stateManager.getSavedFiles(this.project.id)) {
+      if (!existsSync(join(this.storage.root, file.localPath))) continue
+      this.storage.restore(file.url, file.localPath)
+      if (file.contentType) this.savedContentTypes.set(file.url, file.contentType)
+      if (file.rewritten) this.alreadyRewritten.add(file.url)
+    }
+  }
 
   private async processQueue(): Promise<void> {
     const promises: Promise<void>[] = []
@@ -684,9 +702,9 @@ export class Crawler extends EventEmitter {
     for (const response of responses) {
       const contentType = response.contentType || 'application/octet-stream'
 
-      // Already on disk (another page or a previous crawl): still bind the
-      // fresh snapshot into this page so it works offline.
-      if (this.storage.getLocalPath(response.url)) {
+      // Already saved in this run (another page): still bind the fresh
+      // snapshot into this page so it works offline.
+      if (this.storage.getLocalPath(response.url) && !this.storage.isRestored(response.url)) {
         bridgeEntries.push({
           url: response.url,
           status: response.status,
@@ -865,21 +883,36 @@ export class Crawler extends EventEmitter {
     let inlinedModuleScripts = 0
     let skippedModuleScripts = 0
 
-    for (const [url, localPath] of mappings) {
+    const knownLocalPaths = new Set([...mappings.values()].map((p) => p.replace(/\\/g, '/')))
+
+    for (const [mappedUrl, localPath] of mappings) {
+      const url = this.storage.getOriginalUrl(mappedUrl)
       const mime = this.savedContentTypes.get(url) || ''
       const isHtml = mime.includes('html') || /\.x?html?$/i.test(localPath)
       const isCss = mime.includes('css') || /\.css$/i.test(localPath)
       if (!isHtml && !isCss) continue
 
       try {
+        // Files rewritten by an earlier run only need links to newly saved
+        // files. Their local links must not be resolved against the page URL
+        // again, and their module scripts are already inlined.
+        const linksOnly = this.alreadyRewritten.has(url) && this.storage.isRestored(url)
+        const isLocalLink = linksOnly
+          ? (raw: string): boolean => {
+              if (!raw.startsWith('.')) return false
+              const target = posix.join(posix.dirname(localPath.replace(/\\/g, '/')), raw)
+              return knownLocalPaths.has(target) || knownLocalPaths.has(target.split(/[?#]/)[0])
+            }
+          : undefined
+
         // Mappings store output-root-relative paths; resolve before reading.
         const absoluteFile = join(this.storage.root, localPath)
         const content = await readFile(absoluteFile, 'utf-8')
         let rewritten = isHtml
-          ? rewriteHtml(content, url, lookup)
-          : rewriteCss(content, url, lookup)
+          ? rewriteHtml(content, url, lookup, isLocalLink)
+          : rewriteCss(content, url, lookup, isLocalLink)
 
-        if (isHtml) {
+        if (isHtml && !linksOnly) {
           const inlined = inlineHtmlModuleScripts(rewritten, {
             pageUrl: url,
             resolveScriptSrc: (src) => resolveScriptSrc(localPath, src),
@@ -897,11 +930,13 @@ export class Crawler extends EventEmitter {
           await this.storage.save(localPath, Buffer.from(rewritten, 'utf-8'))
           rewrittenCount++
         }
+        if (!linksOnly) this.stateManager.markUrlRewritten(this.project.id, url)
       } catch { /* skip unreadable file */ }
     }
 
     // Free memory
     this.savedContentTypes.clear()
+    this.alreadyRewritten.clear()
     this.log('info', `URL rewriting complete (${rewrittenCount} files updated)`)
     if (inlinedModuleScripts > 0) {
       this.log('info', `Inlined ${inlinedModuleScripts} module script(s) for offline file:// use`)
@@ -1025,6 +1060,12 @@ export class Crawler extends EventEmitter {
   }
 
   private handleFailure(url: string, error: string): void {
+    // Requests aborted by cancel() did not really fail: leave the URL state
+    // untouched (pending) so resuming the crawl downloads it.
+    if (this.cancelled) {
+      this.log('debug', `Interrupted by cancel: ${url}`)
+      return
+    }
     this.stats.failedUrls++
     this.stateManager.updateUrlStatus(this.project.id, url, 'failed', undefined, undefined, undefined, error)
     this.log('error', `Failed: ${url} — ${error}`)

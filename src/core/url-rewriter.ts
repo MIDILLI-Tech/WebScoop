@@ -4,36 +4,39 @@ import { posix } from 'node:path'
 /**
  * Rewrites all URLs in HTML content from absolute to relative local paths.
  * This is the key to making downloaded sites work offline.
+ *
+ * `isLocalLink` marks links that an earlier run already rewrote; they are kept.
  */
 export function rewriteHtml(
   html: string,
   pageUrl: string,
-  urlToLocalPath: (url: string) => string | null
+  urlToLocalPath: (url: string) => string | null,
+  isLocalLink?: (rawUrl: string) => boolean
 ): string {
   let result = html
 
   // Rewrite tag attributes: href, src, srcset, poster, data, action, content
   const attrPattern = /((?:href|src|poster|data|action)\s*=\s*)(['"])([^'"]*?)\2/gi
   result = result.replace(attrPattern, (full, prefix, quote, value) => {
-    const rewritten = rewriteUrl(value.trim(), pageUrl, urlToLocalPath)
+    const rewritten = rewriteUrl(value.trim(), pageUrl, urlToLocalPath, isLocalLink)
     return `${prefix}${quote}${rewritten}${quote}`
   })
 
   // Rewrite srcset
   const srcsetPattern = /(srcset\s*=\s*)(['"])([^'"]*?)\2/gi
   result = result.replace(srcsetPattern, (full, prefix, quote, value) => {
-    const rewritten = rewriteSrcset(value, pageUrl, urlToLocalPath)
+    const rewritten = rewriteSrcset(value, pageUrl, urlToLocalPath, isLocalLink)
     return `${prefix}${quote}${rewritten}${quote}`
   })
 
   // Rewrite url() in inline styles
-  result = rewriteCssUrls(result, pageUrl, urlToLocalPath)
+  result = rewriteCssUrls(result, pageUrl, urlToLocalPath, isLocalLink)
 
   // Rewrite meta content with image URLs
   const metaPattern = /(<meta[^>]+content\s*=\s*['"])([^'"]+)(['"][^>]*>)/gi
   result = result.replace(metaPattern, (full, prefix, content, suffix) => {
     if (/^https?:\/\//i.test(content)) {
-      const rewritten = rewriteUrl(content, pageUrl, urlToLocalPath)
+      const rewritten = rewriteUrl(content, pageUrl, urlToLocalPath, isLocalLink)
       return `${prefix}${rewritten}${suffix}`
     }
     return full
@@ -48,20 +51,21 @@ export function rewriteHtml(
 export function rewriteCss(
   css: string,
   cssUrl: string,
-  urlToLocalPath: (url: string) => string | null
+  urlToLocalPath: (url: string) => string | null,
+  isLocalLink?: (rawUrl: string) => boolean
 ): string {
   // Rewrite @import url() and @import ""
   let result = css.replace(
     /@import\s+(?:url\(\s*['"]?([^'")\s]+)['"]?\s*\)|['"]([^'"]+)['"])/gi,
     (full, urlVal, strVal) => {
       const raw = urlVal || strVal
-      const rewritten = rewriteUrl(raw, cssUrl, urlToLocalPath)
+      const rewritten = rewriteUrl(raw, cssUrl, urlToLocalPath, isLocalLink)
       return `@import url("${rewritten}")`
     }
   )
 
   // Rewrite url() in property values
-  result = rewriteCssUrls(result, cssUrl, urlToLocalPath)
+  result = rewriteCssUrls(result, cssUrl, urlToLocalPath, isLocalLink)
 
   return result
 }
@@ -69,12 +73,13 @@ export function rewriteCss(
 function rewriteCssUrls(
   content: string,
   baseUrl: string,
-  urlToLocalPath: (url: string) => string | null
+  urlToLocalPath: (url: string) => string | null,
+  isLocalLink?: (rawUrl: string) => boolean
 ): string {
   return content.replace(
     /url\(\s*(['"]?)([^'")\s]+)\1\s*\)/gi,
     (full, quote, rawUrl) => {
-      const rewritten = rewriteUrl(rawUrl.trim(), baseUrl, urlToLocalPath)
+      const rewritten = rewriteUrl(rawUrl.trim(), baseUrl, urlToLocalPath, isLocalLink)
       return `url(${quote}${rewritten}${quote})`
     }
   )
@@ -88,14 +93,15 @@ const SRCSET_BOUNDARY = new RegExp(
 function rewriteSrcset(
   srcset: string,
   baseUrl: string,
-  urlToLocalPath: (url: string) => string | null
+  urlToLocalPath: (url: string) => string | null,
+  isLocalLink?: (rawUrl: string) => boolean
 ): string {
   return srcset
     .split(SRCSET_BOUNDARY)
     .map((entry) => {
       const parts = entry.trim().split(/\s+/)
       if (parts.length === 0 || !parts[0]) return entry
-      parts[0] = rewriteUrl(parts[0], baseUrl, urlToLocalPath)
+      parts[0] = rewriteUrl(parts[0], baseUrl, urlToLocalPath, isLocalLink)
       return parts.join(' ')
     })
     .join(', ')
@@ -104,13 +110,15 @@ function rewriteSrcset(
 function rewriteUrl(
   rawUrl: string,
   baseUrl: string,
-  urlToLocalPath: (url: string) => string | null
+  urlToLocalPath: (url: string) => string | null,
+  isLocalLink?: (rawUrl: string) => boolean
 ): string {
   if (!rawUrl) return rawUrl
   if (rawUrl.startsWith('data:') || rawUrl.startsWith('javascript:') || rawUrl.startsWith('mailto:')) {
     return rawUrl
   }
   if (rawUrl.startsWith('#')) return rawUrl
+  if (isLocalLink?.(rawUrl)) return rawUrl
 
   try {
     const absoluteUrl = new URL(rawUrl, baseUrl).toString()

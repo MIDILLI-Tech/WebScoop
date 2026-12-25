@@ -89,6 +89,7 @@ Unit tests live in `src/core/__tests__/` and run with [Vitest](https://vitest.de
 | --- | --- |
 | `queue.test.ts` | URL dedup, fragment stripping, trailing-slash / `index.html` canonicalization, query-order canonicalization, priority ordering |
 | `crawler-warc.test.ts` | Optional WARC export during a crawl: original (pre-rewrite) responses, decoded headers, streamed large files, directory index replay aliases, incremental append, fresh-crawl overwrite, failure isolation |
+| `crawler-resume.test.ts` | Local links across runs: cancel and resume, incremental updates, retried files |
 | `warc-writer.test.ts` | WARC 1.1 record framing and per-record gzip, warcinfo, HTTP response blocks, digests, append mode, concurrent writes, file-backed bodies, revisit alias records |
 | `filters.test.ts` | Resource-type guessing, domain restriction (`same-host` / `same-domain` / multi-label suffixes like `com.tr`), depth limits, pattern & extension filters, MIME filters |
 | `url-rewriter.test.ts` | URL→file-path mapping, query hashing, illegal-character & Windows reserved-name sanitization, path-length caps, HTML link rewriting, `data:` / `mailto:` / anchor preservation |

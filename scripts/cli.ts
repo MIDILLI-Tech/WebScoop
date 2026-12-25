@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { Crawler } from '../src/core/crawler'
 import { JsRenderer } from '../src/core/renderer'
-import type { CrawlProject, CrawlStats } from '../src/core/types'
+import type { CrawlProject, CrawlStats, SavedFile } from '../src/core/types'
 import type { UrlStatusRow } from './cli-types'
 
 interface CliOptions {
@@ -222,6 +222,27 @@ class JsonStateStore {
       .map(([url]) => url)
   }
 
+  getSavedFiles(): SavedFile[] {
+    const files: SavedFile[] = []
+    for (const [url, r] of this.rows) {
+      if (r.status !== 'completed' || !r.localPath) continue
+      files.push({
+        url,
+        localPath: r.localPath,
+        contentType: r.contentType ?? null,
+        rewritten: r.rewritten === true
+      })
+    }
+    return files
+  }
+
+  markUrlRewritten(_projectId: string, url: string): void {
+    const row = this.rows.get(url)
+    if (!row) return
+    row.rewritten = true
+    this.scheduleFlush()
+  }
+
   clearProjectUrls(): void {
     this.rows.clear()
     this.flush()
@@ -238,8 +259,8 @@ class JsonStateStore {
     _projectId: string,
     url: string,
     status: string,
-    _localPath?: string,
-    _contentType?: string,
+    localPath?: string,
+    contentType?: string,
     _size?: number,
     error?: string
   ): void {
@@ -247,8 +268,11 @@ class JsonStateStore {
     if (row) {
       row.status = status
       row.error = error
+      row.localPath = localPath
+      row.contentType = contentType
+      row.rewritten = false
     } else {
-      this.rows.set(url, { status, parentUrl: null, depth: 0, error })
+      this.rows.set(url, { status, parentUrl: null, depth: 0, error, localPath, contentType })
     }
     this.scheduleFlush()
   }

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import type { CrawlProject, AppSettings } from './types'
+import type { CrawlProject, AppSettings, SavedFile } from './types'
 import { defaultAppSettings, normalizeUserAgent } from './types'
 
 export class StateManager {
@@ -76,6 +76,15 @@ export class StateManager {
     const hasColumn = (name: string): boolean => urlCols.some((c) => c.name === name)
     if (!hasColumn('etag')) this.db.exec('ALTER TABLE urls ADD COLUMN etag TEXT')
     if (!hasColumn('last_modified')) this.db.exec('ALTER TABLE urls ADD COLUMN last_modified TEXT')
+    if (!hasColumn('rewritten')) {
+      this.db.exec('ALTER TABLE urls ADD COLUMN rewritten INTEGER NOT NULL DEFAULT 0')
+      // Completed crawls from older versions already went through URL rewriting.
+      this.db.exec(`
+        UPDATE urls SET rewritten = 1
+        WHERE status = 'completed'
+          AND project_id IN (SELECT id FROM projects WHERE status = 'completed')
+      `)
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -168,7 +177,7 @@ export class StateManager {
     lastModified?: string | null
   ): void {
     this.db.prepare(`
-      UPDATE urls SET status = ?, local_path = ?, content_type = ?, size = ?, error = ?,
+      UPDATE urls SET status = ?, local_path = ?, content_type = ?, size = ?, error = ?, rewritten = 0,
         etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified)
       WHERE project_id = ? AND url = ?
     `).run(
@@ -218,6 +227,22 @@ export class StateManager {
       `SELECT url FROM urls WHERE project_id = ? AND status = 'completed'`
     ).all(projectId) as any[]
     return rows.map((r) => r.url)
+  }
+
+  /** Files on disk from earlier runs; resumed and incremental crawls link to them. */
+  getSavedFiles(projectId: string): SavedFile[] {
+    const rows = this.db.prepare(`
+      SELECT url, local_path AS localPath, content_type AS contentType, rewritten FROM urls
+      WHERE project_id = ? AND status = 'completed' AND local_path IS NOT NULL
+    `).all(projectId) as any[]
+    return rows.map((r) => ({ ...r, rewritten: r.rewritten === 1 }))
+  }
+
+  /** Remember that the links inside a saved file now point to local paths. */
+  markUrlRewritten(projectId: string, url: string): void {
+    this.db
+      .prepare('UPDATE urls SET rewritten = 1 WHERE project_id = ? AND url = ?')
+      .run(projectId, url)
   }
 
   getUrlStats(projectId: string): { pending: number; completed: number; failed: number; skipped: number } {

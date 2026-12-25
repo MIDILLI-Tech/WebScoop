@@ -172,6 +172,11 @@ describe('StateManager validators (incremental crawl)', () => {
       expect(v?.etag).toBeNull()
       migrated.updateUrlStatus('old', 'https://example.com/x', 'completed', 'x.html', 'text/html', 5, undefined, '"new"')
       expect(migrated.getUrlValidators('old', 'https://example.com/x')?.etag).toBe('"new"')
+      expect(migrated.getSavedFiles('old')).toEqual([
+        { url: 'https://example.com/x', localPath: 'x.html', contentType: 'text/html', rewritten: false }
+      ])
+      migrated.markUrlRewritten('old', 'https://example.com/x')
+      expect(migrated.getSavedFiles('old')[0].rewritten).toBe(true)
     } finally {
       migrated.close()
     }
