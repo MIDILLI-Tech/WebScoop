@@ -684,6 +684,9 @@ export class Crawler extends EventEmitter {
       this.stateManager.addUrl(this.project.id, rawUrl, parentUrl, depth)
       this.stats.totalUrls++
       this.emitEvent('url-queued', { url: rawUrl, depth, type })
+
+      const fullChunk = vitePressFullChunkUrl(rawUrl)
+      if (fullChunk) this.enqueueUrl(fullChunk, parentUrl, parentDepth, 'js')
     }
   }
 
@@ -1234,6 +1237,16 @@ export function shouldRenderResource(type: ResourceType, url: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * VitePress builds two chunks per page. The saved HTML only references
+ * `page.md.<hash>.lean.js`; client-side navigation loads `page.md.<hash>.js`.
+ * Returns the URL of the second one so in-site links work in the mirror.
+ */
+export function vitePressFullChunkUrl(url: string): string | null {
+  const match = /^([^?#]+\.md\.[\w-]+)\.lean\.js$/.exec(url)
+  return match ? `${match[1]}.js` : null
 }
 
 function errorMessage(err: unknown): string {

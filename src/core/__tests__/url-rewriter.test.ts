@@ -83,6 +83,18 @@ describe('rewriteHtml', () => {
     expect(html).toContain('src="../img.png"')
   })
 
+  it('keeps relative links to unsaved files on their original URL path', () => {
+    const rewrite = (pageUrl: string, localPath: string): string =>
+      rewriteHtml('<a href="./theme#top">t</a>', pageUrl, (url) => (url === pageUrl ? localPath : null))
+    // Saved one folder deeper than its URL: the raw link would shift.
+    expect(rewrite('https://example.com/guide/intro', 'example.com/guide/intro/index.html')).toBe(
+      '<a href="/guide/theme#top">t</a>'
+    )
+    expect(rewrite('https://example.com/guide/', 'example.com/guide/index.html')).toBe(
+      '<a href="./theme#top">t</a>'
+    )
+  })
+
   it('leaves data:, mailto:, javascript: and anchors untouched', () => {
     const html = rewriteHtml(
       '<a href="mailto:a@b.c">m</a><a href="#top">t</a><img src="data:image/png;base64,AAA">',

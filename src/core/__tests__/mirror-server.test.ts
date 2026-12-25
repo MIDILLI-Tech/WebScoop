@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { request } from 'node:http'
 import { dirname, join } from 'node:path'
-import { createMirrorServerRegistry, resolveMirrorSite, startMirrorServer, type MirrorServer } from '../mirror-server'
+import {
+  createMirrorServerRegistry,
+  resolveMirrorSite,
+  startMirrorServer,
+  toRootRelativeLinks,
+  type MirrorServer
+} from '../mirror-server'
 import { urlToFilePath } from '../url-rewriter'
 
 const dirs: string[] = []
@@ -115,6 +121,34 @@ describe('startMirrorServer', () => {
     const response = await fetch(new URL('/docs', server.url), { redirect: 'manual' })
     expect(response.status).toBe(301)
     expect(response.headers.get('location')).toBe('/docs/')
+  })
+
+  it('serves links that survive a client-side router changing the address', async () => {
+    const outputDir = makeTempDir()
+    const root = join(outputDir, 'example.com')
+    const saved = '<a href="../setup/index.html#cli">Setup</a><img src="./a%20b.png"><a href="#x">x</a>'
+    write(join(root, 'guide', 'intro', 'index.html'), saved)
+
+    const site = await resolveMirrorSite(outputDir, 'https://example.com/guide/intro')
+    expect(site?.entryPath).toBe('/guide/intro/')
+    const server = await startMirrorServer(site!)
+    servers.push(server)
+
+    const response = await fetch(server.url)
+    const html = await response.text()
+    expect(html).toBe(
+      '<a href="/guide/setup/index.html#cli">Setup</a><img src="/guide/intro/a%20b.png"><a href="#x">x</a>'
+    )
+    expect(response.headers.get('content-length')).toBe(String(Buffer.byteLength(html)))
+  })
+
+  it('converts srcset entries and leaves other links alone', () => {
+    expect(
+      toRootRelativeLinks(
+        '<img srcset="./a.png 1x, ../b.png 2x"><a href="https://x.org/">x</a><a href="/y">y</a>',
+        '/docs/p/index.html'
+      )
+    ).toBe('<img srcset="/docs/p/a.png 1x, /docs/b.png 2x"><a href="https://x.org/">x</a><a href="/y">y</a>')
   })
 
   it('serves a query-string start page through its hashed local file', async () => {

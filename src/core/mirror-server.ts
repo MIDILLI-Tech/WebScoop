@@ -1,5 +1,5 @@
 import { createReadStream, existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -128,9 +128,20 @@ export async function resolveMirrorSite(
 
   const startFile = join(outputDir, startRelative)
   if (await isFile(startFile)) {
+    // /docs/intro is saved as docs/intro/index.html and its links are relative
+    // to that folder, so the browser needs the trailing slash to resolve them.
+    let entryPathname = parsed.pathname || '/'
+    if (
+      !parsed.search &&
+      startRelative.endsWith('/index.html') &&
+      !entryPathname.endsWith('/') &&
+      !/\/index\.html$/i.test(entryPathname)
+    ) {
+      entryPathname += '/'
+    }
     return {
       rootDir,
-      entryPath: `${parsed.pathname || '/'}${parsed.search}`,
+      entryPath: `${entryPathname}${parsed.search}`,
       entryFile: startFile
     }
   }
@@ -228,12 +239,64 @@ async function streamFile(
   }
 }
 
+/**
+ * Turn page-relative links ("../setup/index.html") into root-relative ones.
+ * Client-side routers may change the address after load (VitePress drops the
+ * trailing slash), which would make the browser resolve them one level off.
+ * Only the served copy changes; files on disk keep links that work on file://.
+ */
+export function toRootRelativeLinks(html: string, urlPath: string): string {
+  const base = new URL(urlPath, 'http://localhost')
+  const resolveLink = (link: string): string => {
+    if (!/^\.\.?\//.test(link)) return link
+    try {
+      const target = new URL(link, base)
+      return target.pathname + target.search + target.hash
+    } catch {
+      return link
+    }
+  }
+  return html
+    .replace(
+      /(\s(?:href|src|poster|action)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi,
+      (_full, prefix, quote, link) => `${prefix}${quote}${resolveLink(link)}${quote}`
+    )
+    .replace(
+      /(\ssrcset\s*=\s*)(['"])([^'"]*)\2/gi,
+      (_full, prefix, quote, value: string) =>
+        `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S+)/g, (_m, sep, link) => sep + resolveLink(link))}${quote}`
+    )
+}
+
+async function serveHtml(
+  site: MirrorSite,
+  req: IncomingMessage,
+  res: ServerResponse,
+  filePath: string
+): Promise<void> {
+  const urlPath = `/${encodeUrlPath(relative(resolve(site.rootDir), resolve(filePath)).split(sep).join('/'))}`
+  const body = Buffer.from(toRootRelativeLinks(await readFile(filePath, 'utf-8'), urlPath), 'utf-8')
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES['.html'],
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  })
+  res.end(req.method === 'HEAD' ? undefined : body)
+}
+
 async function serveFile(
+  site: MirrorSite,
   req: IncomingMessage,
   res: ServerResponse,
   filePath: string,
   size: number
 ): Promise<void> {
+  if (/\.html?$/i.test(filePath)) {
+    await serveHtml(site, req, res, filePath)
+    return
+  }
+
   const headers: Record<string, string | number> = {
     'Content-Type': MIME_TYPES[extname(filePath).toLowerCase()] || 'application/octet-stream',
     'Cache-Control': 'no-store',
@@ -293,7 +356,7 @@ async function handleRequest(
   if (target === site.entryPath) {
     const info = await fileInfo(site.entryFile)
     if (info?.isFile) {
-      await serveFile(req, res, site.entryFile, info.size)
+      await serveFile(site, req, res, site.entryFile, info.size)
     } else {
       sendText(res, 404, 'Not Found')
     }
@@ -325,11 +388,11 @@ async function handleRequest(
       return
     }
     const indexInfo = await fileInfo(index)
-    await serveFile(req, res, index, indexInfo?.size ?? 0)
+    await serveFile(site, req, res, index, indexInfo?.size ?? 0)
     return
   }
   if (info?.isFile) {
-    await serveFile(req, res, filePath, info.size)
+    await serveFile(site, req, res, filePath, info.size)
     return
   }
 
@@ -339,7 +402,7 @@ async function handleRequest(
       const candidate = `${filePath}${suffix}`
       const candidateInfo = await fileInfo(candidate)
       if (candidateInfo?.isFile) {
-        await serveFile(req, res, candidate, candidateInfo.size)
+        await serveFile(site, req, res, candidate, candidateInfo.size)
         return
       }
     }

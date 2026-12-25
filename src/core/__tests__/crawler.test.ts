@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Crawler, shouldRenderResource } from '../crawler'
+import { Crawler, shouldRenderResource, vitePressFullChunkUrl } from '../crawler'
 import { StateManager } from '../state-manager'
 import { defaultCrawlConfig, defaultStats, type CrawlProject } from '../types'
 
@@ -33,6 +33,31 @@ describe('shouldRenderResource', () => {
     expect(shouldRenderResource('other', 'https://example.com/feed.xml')).toBe(false)
     expect(shouldRenderResource('js', 'https://example.com/app.js')).toBe(false)
     expect(shouldRenderResource('image', 'https://example.com/logo.png')).toBe(false)
+  })
+})
+
+describe('VitePress page chunks', () => {
+  it('derives the chunk used by client-side navigation from the lean one', () => {
+    expect(vitePressFullChunkUrl('https://x.dev/assets/guide_deploy.md.DKLr-_5D.lean.js')).toBe(
+      'https://x.dev/assets/guide_deploy.md.DKLr-_5D.js'
+    )
+    expect(vitePressFullChunkUrl('https://x.dev/assets/guide_deploy.md.DKLr0q5D.js')).toBeNull()
+    expect(vitePressFullChunkUrl('https://x.dev/assets/app.lean.js')).toBeNull()
+  })
+
+  it('queues the full chunk together with the lean one', () => {
+    const { crawler, sm, dir } = makeCrawler()
+    try {
+      const internals = crawler as unknown as {
+        enqueueUrl: (url: string, parent: string, depth: number, type?: string) => void
+        queue: { has: (url: string) => boolean }
+      }
+      internals.enqueueUrl('https://example.com/a.md.Ab12.lean.js', 'https://example.com/', 0, 'js')
+      expect(internals.queue.has('https://example.com/a.md.Ab12.js')).toBe(true)
+    } finally {
+      sm.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

@@ -123,7 +123,7 @@ function rewriteUrl(
   try {
     const absoluteUrl = new URL(rawUrl, baseUrl).toString()
     const localPath = urlToLocalPath(absoluteUrl)
-    if (!localPath) return rawUrl
+    if (!localPath) return anchorUnsavedLink(rawUrl, absoluteUrl, urlToLocalPath(baseUrl))
 
     // Calculate relative path from the page's local path to the target's local path
     const pageLocalPath = urlToLocalPath(baseUrl)
@@ -133,6 +133,24 @@ function rewriteUrl(
   } catch {
     return rawUrl
   }
+}
+
+/**
+ * A page such as /docs/intro is saved one folder deeper (docs/intro/index.html),
+ * which would shift its relative links to files that were not saved. Make those
+ * root-relative so they keep pointing to the original URL path.
+ */
+function anchorUnsavedLink(
+  rawUrl: string,
+  absoluteUrl: string,
+  pageLocalPath: string | null
+): string {
+  if (!pageLocalPath || !/^\.\.?\//.test(rawUrl)) return rawUrl
+  const target = new URL(absoluteUrl)
+  const pagePath = pageLocalPath.replace(/\\/g, '/').split('/').slice(1).join('/')
+  const fromSavedPage = new URL(rawUrl, new URL(`/${pagePath}`, target.origin))
+  if (fromSavedPage.pathname === target.pathname) return rawUrl
+  return target.pathname + target.search + target.hash
 }
 
 /**
