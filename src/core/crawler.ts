@@ -8,6 +8,7 @@ import type {
   CrawlStats,
   DownloadResult,
   DiscoveredUrl,
+  QueueItem,
   ResourceType,
   LogEntry
 } from './types'
@@ -64,6 +65,8 @@ export class Crawler extends EventEmitter {
   private alreadyRewritten = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
+  /** Pages saved (or being saved) in this run; enforces maxPages exactly. */
+  private pagesSaved = 0
   /** Captured AJAX snapshots newly written to disk during this crawl. */
   private ajaxSnapshotsSaved = 0
   /** Captured XHR/fetch responses that were not saved, by reason. */
@@ -402,8 +405,12 @@ export class Crawler extends EventEmitter {
     await Promise.allSettled(promises)
   }
 
-  private async processUrl(item: { url: string; parentUrl: string | null; depth: number; type: ResourceType }): Promise<void> {
+  private async processUrl(item: QueueItem): Promise<void> {
     const { url, depth, type } = item
+    // Extensionless links (for example routes found in scripts) have an unknown
+    // type until they are downloaded, but page limits apply to them as well.
+    const pageLike = shouldRenderResource(type, url)
+    const pageDepth = item.pageDepth ?? depth
     this.stats.currentUrl = url
     this.emitStats()
 
@@ -452,7 +459,12 @@ export class Crawler extends EventEmitter {
 
       // Use JS renderer for HTML pages (and extensionless SPA routes) if enabled
       let rendered: RenderResult | null = null
-      if (this.renderer && shouldRenderResource(type, url)) {
+      if (
+        this.renderer &&
+        pageLike &&
+        !this.hasReachedPageLimit() &&
+        this.filter.shouldCrawl(url, pageDepth)
+      ) {
         try {
           rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
         } catch (err) {
@@ -540,6 +552,13 @@ export class Crawler extends EventEmitter {
         return
       }
 
+      const isPage = pageLike && mimeType.includes('html')
+      const linkDepth = isPage ? pageDepth : depth
+      if (isPage && !this.filter.shouldCrawl(url, pageDepth)) {
+        this.skipPage(url, 'filtered')
+        return
+      }
+
       const shouldPersist = this.filter.shouldPersist(url, contentType)
 
       // Still parse HTML/CSS/JS for discovery, but do not save files excluded by extension filters.
@@ -554,11 +573,21 @@ export class Crawler extends EventEmitter {
         const discoveredUrls = this.parseContent(url, buffer, contentType, htmlContent)
         this.downloader.discardBuffer(url)
         for (const discovered of discoveredUrls) {
-          this.enqueueUrl(discovered.url, url, depth)
+          this.enqueueUrl(discovered.url, url, linkDepth)
         }
 
         this.emitStats()
         return
+      }
+
+      // Checked again right before saving: parallel downloads may have used up
+      // the limit in the meantime. No await between the check and the count.
+      if (isPage) {
+        if (this.hasReachedPageLimit()) {
+          this.skipPage(url, 'page-limit-reached')
+          return
+        }
+        this.pagesSaved++
       }
 
       // Determine local path and save
@@ -613,7 +642,7 @@ export class Crawler extends EventEmitter {
 
       const discoveredUrls = this.parseContent(url, buffer, contentType, htmlContent)
       for (const discovered of discoveredUrls) {
-        this.enqueueUrl(discovered.url, url, depth, discovered.type)
+        this.enqueueUrl(discovered.url, url, linkDepth, discovered.type)
       }
 
       this.emitStats()
@@ -621,6 +650,14 @@ export class Crawler extends EventEmitter {
       const message = err instanceof Error ? err.message : String(err)
       this.handleFailure(url, message)
     }
+  }
+
+  /** Drop a downloaded page that is outside the page or depth limit. */
+  private skipPage(url: string, reason: string): void {
+    this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, reason)
+    this.stats.skippedUrls++
+    this.downloader.discardBuffer(url)
+    this.emitStats()
   }
 
   private parseContent(
@@ -672,6 +709,7 @@ export class Crawler extends EventEmitter {
       url: rawUrl,
       parentUrl,
       depth,
+      pageDepth: parentDepth + 1,
       priority: 0,
       type,
       retries: 0
@@ -1177,11 +1215,7 @@ export class Crawler extends EventEmitter {
   }
 
   private hasReachedPageLimit(): boolean {
-    return this.config.maxPages > 0 && this.getDownloadedPageCount() >= this.config.maxPages
-  }
-
-  private getDownloadedPageCount(): number {
-    return this.stats.byType.html?.count || 0
+    return this.config.maxPages > 0 && this.pagesSaved >= this.config.maxPages
   }
 
   private isPageResource(type: ResourceType): boolean {

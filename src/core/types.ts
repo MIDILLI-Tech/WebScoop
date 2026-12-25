@@ -104,6 +104,8 @@ export interface CrawlStats {
 }
 
 export interface QueueItem {
+  /** Depth to use when a URL of unknown type turns out to be a page. */
+  pageDepth?: number
   url: string
   parentUrl: string | null
   depth: number
