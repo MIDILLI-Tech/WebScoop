@@ -124,3 +124,14 @@ describe('AJAX offline bridge', () => {
     expect(miss.sent).toBe(true)
   })
 })
+
+describe('requests of a page opened from disk', () => {
+  it('replays URL objects and addresses relative to the original page', async () => {
+    const { win, fetchCalls } = runBridge(buildAjaxBridgeScript([ITEMS], 'https://example.com/api/page'))
+    for (const input of [new URL(ITEMS.url), 'items']) {
+      const response = await win.fetch(input)
+      expect(await response.json()).toEqual(JSON.parse(ITEMS.body))
+    }
+    expect(fetchCalls).toHaveLength(0)
+  })
+})

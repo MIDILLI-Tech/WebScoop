@@ -561,7 +561,7 @@ export class Crawler extends EventEmitter {
         if (this.config.captureAjax && rendered.apiResponses.length > 0) {
           const bridgeEntries = await this.saveCapturedResponses(url, depth, rendered.apiResponses)
           if (bridgeEntries.length > 0) {
-            htmlContent = injectAjaxBridge(htmlContent, bridgeEntries)
+            htmlContent = injectAjaxBridge(htmlContent, bridgeEntries, rendered.finalUrl)
             buffer = Buffer.from(htmlContent, 'utf-8')
           }
         }

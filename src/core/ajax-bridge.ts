@@ -15,7 +15,7 @@ export interface AjaxBridgeEntry {
 }
 
 /** Build the bridge script for one page. Returns '' when there is nothing to bind. */
-export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[]): string {
+export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''): string {
   const snapshots: Record<string, { status: number; contentType: string; body: string }> = {}
 
   const addKey = (key: string, value: { status: number; contentType: string; body: string }): void => {
@@ -51,6 +51,7 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[]): string {
 
   return `(function () {
   var snapshots = ${json};
+  var pageUrl = ${JSON.stringify(pageUrl).replace(/</g, '\\u003c')};
   if (!window || !snapshots) return;
   window.__webscoopAjaxBridge = snapshots;
   function stripHash(value) {
@@ -68,12 +69,15 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[]): string {
     var key = parsed.pathname + parsed.search;
     if (Object.prototype.hasOwnProperty.call(snapshots, key)) return snapshots[key];
     if (Object.prototype.hasOwnProperty.call(snapshots, parsed.href)) return snapshots[parsed.href];
+    // "data.json" is relative to the original page, not to the saved file.
+    try { parsed = new URL(clean, pageUrl); } catch (e) { return null; }
+    if (Object.prototype.hasOwnProperty.call(snapshots, parsed.href)) return snapshots[parsed.href];
     return null;
   }
   var originalFetch = window.fetch;
   if (typeof originalFetch === 'function') {
     window.fetch = function (input, init) {
-      var rawUrl = typeof input === 'string' ? input : (input && typeof input.url === 'string' ? input.url : null);
+      var rawUrl = typeof input === 'string' ? input : (input && typeof input.url === 'string' ? input.url : input);
       var method = (init && init.method) || (input && input.method) || 'GET';
       var hit = String(method).toUpperCase() === 'GET' ? lookup(rawUrl) : null;
       if (hit) {
@@ -105,7 +109,11 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[]): string {
       setTimeout(function () {
         var response = hit.body;
         if (xhr.responseType === 'json') {
-          try { response = JSON.parse(hit.body); } catch (e) { response = hit.body; }
+          try { response = JSON.parse(hit.body); } catch (e) { response = null; }
+        } else if (xhr.responseType === 'arraybuffer') {
+          response = new TextEncoder().encode(hit.body).buffer;
+        } else if (xhr.responseType === 'blob') {
+          response = new Blob([hit.body], { type: hit.contentType || '' });
         }
         try {
           Object.defineProperty(xhr, 'readyState', { configurable: true, value: 4 });
@@ -130,8 +138,8 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[]): string {
 }
 
 /** Insert the bridge script at the top of the saved HTML's <head>. */
-export function injectAjaxBridge(html: string, entries: AjaxBridgeEntry[]): string {
-  const script = buildAjaxBridgeScript(entries)
+export function injectAjaxBridge(html: string, entries: AjaxBridgeEntry[], pageUrl = ''): string {
+  const script = buildAjaxBridgeScript(entries, pageUrl)
   if (!script) return html
 
   const tag = `<script id="__webscoop_ajax_bridge">${script}</script>`
