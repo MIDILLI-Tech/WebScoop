@@ -1,8 +1,9 @@
 <template>
   <v-container class="py-4">
     <!-- Welcome header -->
-    <div class="d-flex align-center mb-4">
-      <p class="text-body-2 text-grey mb-0">{{ t('home.subtitle') }}</p>
+    <div class="d-flex flex-column align-center text-center mt-2 mb-5">
+      <AppLogo :height="64" class="mb-2" />
+      <p class="text-body-2 text-medium-emphasis mb-0">{{ t('home.subtitle') }}</p>
     </div>
 
     <!-- Quick start -->
@@ -32,7 +33,7 @@
           </v-btn>
         </v-col>
       </v-row>
-      <div class="text-caption text-grey mt-2">
+      <div class="text-caption text-medium-emphasis mt-2">
         {{ t('home.grabHint') }}
       </div>
     </v-card>
@@ -84,7 +85,7 @@
             <v-icon :icon="statusIcon(project.status)" :color="statusColor(project.status)" />
           </template>
           <template #append>
-            <span class="text-caption text-grey">{{ formatDate(project.updatedAt) }}</span>
+            <span class="text-caption text-medium-emphasis">{{ formatDate(project.updatedAt) }}</span>
           </template>
         </v-list-item>
       </v-list>
@@ -94,7 +95,7 @@
     <v-card v-else variant="tonal" class="pa-6 text-center">
       <v-icon icon="mdi-rocket-launch-outline" size="40" color="grey" class="mb-2" />
       <div class="text-subtitle-1 mb-1">{{ t('home.noProjects') }}</div>
-      <div class="text-body-2 text-grey mb-4">{{ t('home.noProjectsHint') }}</div>
+      <div class="text-body-2 text-medium-emphasis mb-4">{{ t('home.noProjectsHint') }}</div>
     </v-card>
   </v-container>
 </template>
@@ -106,6 +107,7 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { storeToRefs } from 'pinia'
 import { useDownloadStore } from '../stores/download-store'
+import AppLogo from '../components/AppLogo.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -197,10 +199,3 @@ onMounted(() => {
   projectStore.loadProjects()
 })
 </script>
-
-<style scoped>
-.home-logo {
-  height: 44px;
-  display: block;
-}
-</style>

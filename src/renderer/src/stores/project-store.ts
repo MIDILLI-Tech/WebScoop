@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { useBrowserServer } from '../composables/useBrowserServer'
 
 interface CrawlProject {
   id: string
@@ -51,6 +52,8 @@ export const useProjectStore = defineStore('projects', () => {
     const idx = projects.value.findIndex((p) => p.id === id)
     if (idx >= 0) projects.value[idx] = project
     if (currentProject.value?.id === id) currentProject.value = project
+    // A changed folder or URL makes the main process close the mirror server.
+    await useBrowserServer().check(id)
   }
 
   async function deleteProject(id: string): Promise<void> {

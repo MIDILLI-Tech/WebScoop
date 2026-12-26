@@ -202,7 +202,7 @@
               >
                 {{ t('settings.checkNow') }}
               </v-btn>
-              <span v-if="updateMessage" class="text-caption text-grey ml-2">
+              <span v-if="updateMessage" class="text-caption text-medium-emphasis ml-2">
                 {{ updateMessage }}
               </span>
             </div>
@@ -273,6 +273,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTheme } from 'vuetify'
 import { useSettingsStore } from '../stores/settings-store'
+import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { localeLabel, supportedLocales } from '../i18n'
 
 const { t, locale } = useI18n()
@@ -311,27 +312,7 @@ function changeLanguage(lang: string): void {
   locale.value = lang
 }
 
-const updateChecking = ref(false)
-const updateMessage = ref('')
-
-async function checkUpdates(): Promise<void> {
-  updateChecking.value = true
-  updateMessage.value = ''
-  try {
-    const r = await window.api.checkForUpdates()
-    if (r.available) {
-      updateMessage.value = t('settings.updateAvailable', { version: r.latest })
-    } else if (r.error) {
-      updateMessage.value = t('settings.updateCheckFailed')
-    } else {
-      updateMessage.value = t('settings.upToDate', { version: r.current })
-    }
-  } catch {
-    updateMessage.value = t('settings.updateCheckFailed')
-  } finally {
-    updateChecking.value = false
-  }
-}
+const { checking: updateChecking, message: updateMessage, check: checkUpdates } = useUpdateCheck()
 
 function changeTheme(theme: string): void {
   if (theme === 'system') {

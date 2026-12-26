@@ -47,7 +47,7 @@
       <span>
         <v-icon icon="mdi-alert-circle" size="14" color="error" /> {{ errorCount }}
       </span>
-      <span class="text-grey">{{ t('log.total', { count: filteredLogs.length }) }}</span>
+      <span class="text-medium-emphasis">{{ t('log.total', { count: filteredLogs.length }) }}</span>
     </div>
 
     <!-- Log container with virtual scroll -->
@@ -60,7 +60,7 @@
     >
       <template #default="{ item }">
         <div class="log-entry d-flex align-center" :class="[`log-${item.level}`, { 'log-entry--warc': isWarcEntry(item) }]">
-          <span class="log-time mono text-grey mr-2">{{ formatTime(item.timestamp) }}</span>
+          <span class="log-time mono text-medium-emphasis mr-2">{{ formatTime(item.timestamp) }}</span>
           <v-icon
             :icon="isWarcEntry(item) ? 'mdi-archive-outline' : levelIcon(item.level)"
             :color="isWarcEntry(item) ? 'primary' : levelColor(item.level)"
@@ -71,7 +71,7 @@
           <span
             v-if="item.url"
             class="text-caption ml-auto text-truncate"
-            :class="isWarcEntry(item) ? 'log-warc-url' : 'text-grey'"
+            :class="isWarcEntry(item) ? 'log-warc-url' : 'text-medium-emphasis'"
             style="max-width: 200px"
             :title="item.url"
           >

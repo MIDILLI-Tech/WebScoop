@@ -32,6 +32,7 @@
     "domainHint": "Hangi bağlantıların takip edileceğini seç. Diğer alan adları dış derinlik ve sayfa sayısıyla sınırlanır.",
     "dynamic": "Değişken içerik veya tek sayfalık uygulama (SPA)",
     "dynamicHint": "Sayfaları Chrome'da işler ve XHR/fetch yanıtlarını statik dosya olarak kaydeder. Daha yavaştır.",
+    "createAndStart": "Oluştur ve İndir",
     "create": "Proje Oluştur",
     "urlError": "Geçerli bir http:// veya https:// web adresi gir."
   },
@@ -250,7 +251,7 @@
     "notifications": "Bildirimleri Göster",
     "checkUpdates": "Güncellemeleri Kontrol Et",
     "checkNow": "Şimdi kontrol et",
-    "upToDate": "Güncelsiniz (v{version}).",
+    "upToDate": "En son sürümü kullanıyorsunuz (v{version}).",
     "updateAvailable": "Yeni sürüm mevcut: v{version}",
     "updateCheckFailed": "Güncelleme kontrol edilemedi.",
     "openReleasePage": "Sayfayı aç",

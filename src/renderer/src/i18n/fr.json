@@ -32,6 +32,7 @@
     "domainHint": "Choisissez les liens à suivre. Les autres domaines sont limités par la profondeur et le nombre de pages.",
     "dynamic": "Contenu dynamique ou application monopage (SPA)",
     "dynamicHint": "Affiche les pages dans Chrome et enregistre les réponses XHR/fetch comme fichiers statiques. Plus lent.",
+    "createAndStart": "Créer et télécharger",
     "create": "Créer le projet",
     "urlError": "Saisissez une adresse web valide http:// ou https://."
   },

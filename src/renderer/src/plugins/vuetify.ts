@@ -21,18 +21,22 @@ export const vuetify = createVuetify({
           success: '#2E7D32',
           background: '#FAFAFA',
           surface: '#FFFFFF'
-        }
+        },
+        // Vuetify's default (0.6) leaves hints below 4.5:1 on light surfaces.
+        variables: { 'medium-emphasis-opacity': 0.7 }
       },
       dark: {
         dark: true,
         colors: {
           primary: '#42A5F5',
+          'on-primary': '#000000',
           secondary: '#4DB6AC',
           accent: '#FFB74D',
           error: '#EF5350',
           warning: '#FFA726',
           info: '#29B6F6',
           success: '#66BB6A',
+          'on-success': '#000000',
           background: '#121212',
           surface: '#1E1E1E'
         }

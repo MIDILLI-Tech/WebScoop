@@ -5,7 +5,7 @@
       <v-btn icon="mdi-arrow-left" variant="text" size="small" @click="$router.push('/')" />
       <div class="ml-1">
         <h2 class="text-subtitle-1 font-weight-bold">{{ project.name }}</h2>
-        <span class="text-caption text-grey">{{ project.url }}</span>
+        <span class="text-caption text-medium-emphasis">{{ project.url }}</span>
       </div>
       <v-spacer />
       <v-chip :color="statusColor" variant="elevated" class="mr-2">
@@ -170,7 +170,7 @@
               size="14"
             />
             <span class="font-weight-bold">{{ warcSnackbarLabel }}</span>
-            <span v-if="warcInfo.status === 'saved'" class="text-medium-emphasis">
+            <span v-if="warcInfo.status === 'saved'">
               · {{ warcInfo.responses }} · {{ formatWarcBytes(warcInfo.bytes) }}
             </span>
           </div>
@@ -285,7 +285,7 @@ const statusLabel = computed(() => {
 })
 
 function ensureDefaultTabForProjectStatus(): void {
-  if (project.value?.status === 'completed') {
+  if (project.value?.status === 'completed' || downloadStore.isRunning(projectId.value)) {
     activeTab.value = 'progress'
   }
 }
@@ -450,7 +450,8 @@ async function deleteProject(): Promise<void> {
 
 onMounted(() => {
   if (projectId.value) {
-    projectStore.loadProject(projectId.value).then(() => {
+    projectStore.loadProject(projectId.value).then((loaded) => {
+      downloadStore.restoreLastRun(loaded)
       ensureDefaultTabForProjectStatus()
       refreshIndexFile()
     })
@@ -460,10 +461,12 @@ onMounted(() => {
 
 watch(projectId, (id) => {
   if (id) {
-    projectStore.loadProject(id).then(() => {
+    projectStore.loadProject(id).then((loaded) => {
+      downloadStore.restoreLastRun(loaded)
       ensureDefaultTabForProjectStatus()
       refreshIndexFile()
     })
+    browserServer.check(id).catch(() => {})
     activeTab.value = 'config'
     hasUnsavedConfig.value = false
   }

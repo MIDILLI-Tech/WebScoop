@@ -52,8 +52,8 @@
     <!-- Empty state -->
     <div v-else class="px-3 py-6 text-center">
       <v-icon icon="mdi-folder-outline" size="36" color="grey-lighten-1" />
-      <p class="text-body-2 text-grey mt-2">{{ t('sidebar.noProjects') }}</p>
-      <p class="text-caption text-grey-lighten-1">{{ t('sidebar.noProjectsHint') }}</p>
+      <p class="text-body-2 text-medium-emphasis mt-2">{{ t('sidebar.noProjects') }}</p>
+      <p class="text-caption text-medium-emphasis">{{ t('sidebar.noProjectsHint') }}</p>
     </div>
 
     <!-- Right-click context menu -->
@@ -147,12 +147,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
+import { useBrowserServer } from '../composables/useBrowserServer'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const projectStore = useProjectStore()
 const downloadStore = useDownloadStore()
+const browserServer = useBrowserServer()
 const search = ref('')
 const contextMenuOpen = ref(false)
 const contextMenuTarget = ref<[number, number]>([0, 0])
@@ -211,7 +213,7 @@ async function openContextProjectInBrowser(): Promise<void> {
   const id = contextMenuProjectId.value
   closeContextMenu()
   if (!id) return
-  await window.api.openProjectInBrowser(id).catch((err) => {
+  await browserServer.open(id).catch((err) => {
     console.error('Failed to open in browser:', err)
   })
 }

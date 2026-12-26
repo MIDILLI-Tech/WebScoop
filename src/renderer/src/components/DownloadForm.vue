@@ -48,7 +48,7 @@
         </v-text-field>
       </v-col>
       <v-col v-if="computedOutputDir" cols="12">
-        <div class="text-caption text-grey-darken-1 d-flex align-center">
+        <div class="text-caption text-medium-emphasis d-flex align-center">
           <v-icon icon="mdi-information-outline" size="14" class="mr-1" />
           <span>{{ t('project.savePath') }}: <strong>{{ computedOutputDir }}</strong></span>
         </div>
@@ -57,7 +57,7 @@
 
     <!-- Quick Presets -->
     <div class="mb-2 mt-2">
-      <span class="text-caption text-grey-darken-1">{{ t('form.presets') }}</span>
+      <span class="text-caption text-medium-emphasis">{{ t('form.presets') }}</span>
       <div class="d-flex ga-2 mt-1">
         <v-chip
           v-for="preset in presets"
@@ -382,6 +382,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings-store'
+import { projectOutputDir } from '../utils/output-dir'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
 import ScheduleManager from './ScheduleManager.vue'
@@ -554,16 +555,8 @@ onMounted(async () => {
 })
 
 /** Sanitize name for use as folder name */
-function sanitizeFolderName(name: string): string {
-  return name.replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').toLowerCase() || 'project'
-}
-
 /** Computed full output directory: baseDir / sanitized project name */
-const computedOutputDir = computed(() => {
-  if (!form.value.baseDir || !form.value.name) return ''
-  const sep = form.value.baseDir.includes('\\') ? '\\' : '/'
-  return form.value.baseDir + sep + sanitizeFolderName(form.value.name)
-})
+const computedOutputDir = computed(() => projectOutputDir(form.value.baseDir, form.value.name))
 
 function autoFillName(): void {
   const normalizedName = (form.value.name || '').trim()
@@ -708,7 +701,7 @@ function buildProjectPayload(): {
   }
 
   const finalName = name || 'project'
-  const outputDir = computedOutputDir.value || `${baseDir}${baseDir.includes('\\') ? '\\' : '/'}${sanitizeFolderName(finalName)}`
+  const outputDir = computedOutputDir.value || projectOutputDir(baseDir, finalName)
 
   return {
     name: finalName,

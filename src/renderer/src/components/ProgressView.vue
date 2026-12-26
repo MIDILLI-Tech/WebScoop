@@ -38,7 +38,7 @@
             <span class="text-body-2 font-weight-bold">{{ t('progress.overall') }}</span>
             <span class="text-body-2 mono">
               {{ stats.downloaded }} / {{ stats.downloaded + stats.queued }}
-              <span class="text-grey">·</span>
+              <span class="text-medium-emphasis">·</span>
               {{ overallPercent }}%
             </span>
           </div>
@@ -83,7 +83,7 @@
             <span class="text-caption mono ml-2" style="min-width: 44px; text-align: right">
               {{ item.count }}
             </span>
-            <span class="text-caption mono ml-2 text-grey" style="min-width: 72px; text-align: right">
+            <span class="text-caption mono ml-2 text-medium-emphasis" style="min-width: 72px; text-align: right">
               {{ formatBytes(item.bytes) }}
             </span>
           </div>
@@ -101,7 +101,7 @@
               v-if="downloadStore.isRunning(projectId) || downloadStore.isPaused(projectId)"
               class="d-flex align-center"
             >
-              <span class="text-caption text-grey mr-1">{{ t('form.concurrency') }}</span>
+              <span class="text-caption text-medium-emphasis mr-1">{{ t('form.concurrency') }}</span>
               <v-btn
                 icon="mdi-minus"
                 size="x-small"
@@ -121,7 +121,7 @@
               />
             </div>
           </div>
-          <div class="text-caption text-grey mb-1">
+          <div class="text-caption text-medium-emphasis mb-1">
             {{ t('progress.parallelSlots', { active: downloadSlots.filter(s => s.url).length, total: downloadSlots.length }) }}
           </div>
           <div
@@ -159,7 +159,7 @@
         >
           <div class="text-center">
             <div class="text-h4 font-weight-bold">{{ overallPercent }}%</div>
-            <div class="text-caption text-grey">{{ t('progress.complete') }}</div>
+            <div class="text-caption text-medium-emphasis">{{ t('progress.complete') }}</div>
           </div>
         </v-progress-circular>
 
@@ -254,7 +254,7 @@
         >
           <div class="d-flex align-center ga-2 mb-1 flex-wrap">
             <span class="text-body-2 font-weight-bold">{{ warcAlertLabel }}</span>
-            <span v-if="warcInfo.status === 'saved'" class="text-caption text-medium-emphasis">
+            <span v-if="warcInfo.status === 'saved'" class="text-caption">
               {{ warcInfo.responses }} · {{ formatWarcBytes(warcInfo.bytes) }}
             </span>
           </div>

@@ -16,7 +16,7 @@
     </div>
 
     <!-- Summary -->
-    <div class="d-flex ga-4 text-caption text-grey mb-3">
+    <div class="d-flex ga-4 text-caption text-medium-emphasis mb-3">
       <span>{{ t('fileTree.fileCount', { count: totalFiles }) }}</span>
       <span>{{ formatBytes(totalSize) }}</span>
     </div>
@@ -47,7 +47,7 @@
         <template v-else>
           <v-icon :icon="getFileIcon(row.name)" color="grey" size="18" class="mr-2" />
           <span class="text-body-2 flex-grow-1 text-truncate">{{ row.name }}</span>
-          <span class="text-caption text-grey mono mr-2">{{ formatBytes(row.size) }}</span>
+          <span class="text-caption text-medium-emphasis mono mr-2">{{ formatBytes(row.size) }}</span>
           <v-btn icon="mdi-open-in-new" variant="text" size="x-small" @click.stop="openFile(row.path)" />
         </template>
       </div>
@@ -55,7 +55,7 @@
 
     <v-card v-else variant="tonal" class="pa-6 text-center">
       <v-icon icon="mdi-folder-open-outline" size="48" color="grey" class="mb-2" />
-      <div class="text-body-2 text-grey">{{ t('fileTree.empty') }}</div>
+      <div class="text-body-2 text-medium-emphasis">{{ t('fileTree.empty') }}</div>
     </v-card>
   </v-card>
 </template>
@@ -63,6 +63,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useBrowserServer } from '../composables/useBrowserServer'
 
 const { t } = useI18n()
 
@@ -88,6 +89,7 @@ interface FlatNode {
   hasChildren: boolean
 }
 
+const browserServer = useBrowserServer()
 const tree = ref<TreeNode[]>([])
 const search = ref('')
 const totalFiles = ref(0)
@@ -216,7 +218,7 @@ function openFile(filePath: string): void {
 
 function openIndexInBrowser(): void {
   if (!indexPath.value) return
-  window.api.openProjectInBrowser(props.projectId).catch((err) => {
+  browserServer.open(props.projectId).catch((err) => {
     console.error('Failed to open in browser:', err)
   })
 }

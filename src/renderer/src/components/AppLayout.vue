@@ -9,10 +9,7 @@
     >
       <div class="pa-3">
         <div class="mb-3 d-flex align-center justify-center" style="cursor: pointer" @click="router.push('/')">
-          <img :src="logoUrl" alt="WebScoop" class="app-logo mr-2" />
-          <span class="app-logo-text">
-            <span class="app-logo-web">Web</span><span class="app-logo-scoop">Scoop</span>
-          </span>
+          <AppLogo />
         </div>
 
         <v-menu location="bottom start" offset="6">
@@ -78,8 +75,8 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import Sidebar from './Sidebar.vue'
+import AppLogo from './AppLogo.vue'
 import NewProjectWizard from './NewProjectWizard.vue'
-import logoUrl from '../assets/webscoop-no-text.png'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -108,26 +105,3 @@ async function createNewProject(): Promise<void> {
   }
 }
 </script>
-
-<style scoped>
-.app-logo {
-  height: 40px;
-  width: 40px;
-  display: block;
-}
-
-.app-logo-text {
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.app-logo-web {
-  color: #000000;
-}
-
-.app-logo-scoop {
-  color: rgb(var(--v-theme-primary));
-}
-</style>

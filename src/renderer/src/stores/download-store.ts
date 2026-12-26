@@ -185,6 +185,22 @@ export const useDownloadStore = defineStore('download', () => {
     } catch { /* non-fatal: live events will re-attach anyway */ }
   }
 
+  /**
+   * Show the numbers and WARC archive of the last finished run after an app
+   * restart. Interrupted runs are left alone: their saved stats are partial
+   * and would look like a finished download.
+   */
+  async function restoreLastRun(
+    project: { id: string; status: string; stats?: CrawlStats } | null
+  ): Promise<void> {
+    if (!project || project.status !== 'completed' || isRunning(project.id) || isPaused(project.id)) return
+    if (!statsMap.value[project.id] && project.stats?.totalUrls) {
+      statsMap.value[project.id] = project.stats
+      elapsedMap.value[project.id] = Math.round((project.stats.duration ?? 0) / 1000)
+    }
+    await loadPersistedLogs(project.id)
+  }
+
   /** Seed the in-memory log buffer from SQLite on first open of the Log tab. */
   async function loadPersistedLogs(projectId: string): Promise<void> {
     if (logsMap.value[projectId]?.length) return
@@ -266,6 +282,8 @@ export const useDownloadStore = defineStore('download', () => {
     if (warcMap.value[projectId]) return
     for (let i = rows.length - 1; i >= 0; i--) {
       const entry = rows[i]
+      // Older runs may have exported an archive that this run did not.
+      if (entry.message.startsWith('Starting crawl: ')) return
       if (!entry.url || !entry.message.startsWith('WARC archive ')) continue
       const info = warcInfoFromLog(entry)
       if (info) {
@@ -406,6 +424,7 @@ export const useDownloadStore = defineStore('download', () => {
     hydrateProjectState,
     hydrateActiveCrawls,
     loadPersistedLogs,
+    restoreLastRun,
     getElapsed,
     getRunningCount,
     getLogs,

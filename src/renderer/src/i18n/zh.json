@@ -32,6 +32,7 @@
     "domainHint": "选择要跟随的链接。其他域名受外部深度和页面数量限制。",
     "dynamic": "动态内容或单页应用 (SPA)",
     "dynamicHint": "在 Chrome 中渲染页面并将 XHR/fetch 响应保存为静态文件。速度较慢。",
+    "createAndStart": "创建并下载",
     "create": "创建项目",
     "urlError": "请输入有效的 http:// 或 https:// 网址。"
   },

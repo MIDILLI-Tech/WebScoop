@@ -9,7 +9,7 @@
       </v-card-title>
 
       <v-card-text class="px-6">
-        <p class="text-body-2 text-grey-darken-1 mb-4">{{ t('wizard.intro') }}</p>
+        <p class="text-body-2 text-medium-emphasis mb-4">{{ t('wizard.intro') }}</p>
 
         <v-text-field
           v-model="url"
@@ -18,25 +18,48 @@
           prepend-inner-icon="mdi-link"
           :error-messages="urlError ? [urlError] : []"
           @blur="autoFillName"
+          @keydown.enter.prevent="createProject(true)"
         />
-        <v-text-field
-          v-model="name"
-          :label="t('project.name')"
-          prepend-inner-icon="mdi-label-outline"
-        />
-
-        <div class="text-subtitle-2 font-weight-bold mt-2 mb-1">{{ t('wizard.scopeTitle') }}</div>
-
-        <v-switch
-          v-model="singlePage"
-          :label="t('wizard.singlePage')"
-          :hint="t('wizard.singlePageHint')"
-          persistent-hint
-          color="primary"
-          class="mb-2"
-        />
-        <v-row align="start" class="mb-2">
+        <v-row>
           <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="name"
+              :label="t('project.name')"
+              prepend-inner-icon="mdi-label-outline"
+              hide-details
+              @keydown.enter.prevent="createProject(true)"
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="baseDir"
+              :label="t('project.outputDir')"
+              prepend-inner-icon="mdi-folder-outline"
+              append-inner-icon="mdi-folder-open"
+              readonly
+              hide-details
+              @click="selectBaseDir"
+            />
+          </v-col>
+        </v-row>
+        <div v-if="outputDir" class="text-caption text-medium-emphasis mt-1 output-path">
+          {{ t('project.savePath') }}: {{ outputDir }}
+        </div>
+
+        <div class="text-subtitle-2 font-weight-bold mt-4 mb-1">{{ t('wizard.scopeTitle') }}</div>
+
+        <v-row align="start" class="mb-2">
+          <v-col cols="12" sm="4">
+            <v-switch
+              v-model="singlePage"
+              :label="t('wizard.singlePage')"
+              :hint="t('wizard.singlePageHint')"
+              persistent-hint
+              color="primary"
+              class="mb-0"
+            />
+          </v-col>
+          <v-col cols="12" sm="4">
             <v-switch
               v-model="downloadImages"
               :label="t('wizard.images')"
@@ -46,7 +69,7 @@
               class="mb-0"
             />
           </v-col>
-          <v-col cols="12" sm="6">
+          <v-col cols="12" sm="4">
             <v-switch
               v-model="downloadFiles"
               :label="t('wizard.files')"
@@ -61,6 +84,14 @@
           v-model="dynamicData"
           :label="t('wizard.dynamic')"
           :hint="t('wizard.dynamicHint')"
+          persistent-hint
+          color="primary"
+          class="mb-2"
+        />
+        <v-switch
+          v-model="exportWarc"
+          :label="t('form.warc')"
+          :hint="t('form.warcHint')"
           persistent-hint
           color="primary"
           class="mb-3"
@@ -120,17 +151,24 @@
       <v-card-actions class="px-6 pb-4">
         <v-spacer />
         <v-btn variant="text" @click="open = false">{{ t('common.cancel') }}</v-btn>
+        <v-btn variant="text" color="primary" :disabled="creating" @click="createProject(false)">
+          {{ t('wizard.create') }}
+        </v-btn>
         <v-btn
           color="primary"
-          prepend-icon="mdi-check"
+          variant="flat"
+          prepend-icon="mdi-download"
           :loading="creating"
-          @click="createProject"
+          @click="createProject(true)"
         >
-          {{ t('wizard.create') }}
+          {{ t('wizard.createAndStart') }}
         </v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
+
+  <!-- The project exists by then, so the dialog is already closed. -->
+  <v-snackbar v-model="showStartError" color="error" timeout="6000">{{ startError }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
@@ -139,6 +177,8 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { useSettingsStore } from '../stores/settings-store'
+import { useDownloadStore } from '../stores/download-store'
+import { projectOutputDir } from '../utils/output-dir'
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.avif', '.bmp']
 // Typical downloadable files: archives, documents, installers and disk images.
@@ -161,6 +201,7 @@ const { t } = useI18n()
 const router = useRouter()
 const projectStore = useProjectStore()
 const settingsStore = useSettingsStore()
+const downloadStore = useDownloadStore()
 
 const url = ref('')
 const name = ref('')
@@ -168,6 +209,8 @@ const singlePage = ref(false)
 const downloadImages = ref(true)
 const downloadFiles = ref(true)
 const dynamicData = ref(false)
+const exportWarc = ref(false)
+const baseDir = ref('')
 const domainRestriction = ref<'same-host' | 'same-domain' | 'any'>('same-host')
 const maxExternalDepth = ref(1)
 const maxExternalPages = ref(25)
@@ -175,6 +218,10 @@ const concurrency = ref(4)
 const urlError = ref('')
 const createError = ref('')
 const creating = ref(false)
+const startError = ref('')
+const showStartError = ref(false)
+
+const outputDir = computed(() => projectOutputDir(baseDir.value, projectName()))
 
 const domainOptions = computed(() => [
   { title: t('form.sameHost'), value: 'same-host' },
@@ -184,7 +231,7 @@ const domainOptions = computed(() => [
 
 watch(
   () => props.modelValue,
-  (isOpen) => {
+  async (isOpen) => {
     if (!isOpen) return
     url.value = ''
     name.value = ''
@@ -192,14 +239,20 @@ watch(
     downloadImages.value = true
     downloadFiles.value = true
     dynamicData.value = false
+    exportWarc.value = false
     domainRestriction.value = 'same-host'
     maxExternalDepth.value = 1
     maxExternalPages.value = 25
     urlError.value = ''
     createError.value = ''
     concurrency.value = settingsStore.settings.defaultConcurrency || 4
+    baseDir.value = settingsStore.settings.defaultOutputDir || (await window.api.getDownloadsPath())
   }
 )
+
+watch(url, () => {
+  urlError.value = ''
+})
 
 function normalizeUrl(raw: string): string | null {
   const value = raw.trim()
@@ -225,22 +278,30 @@ function autoFillName(): void {
   }
 }
 
-async function createProject(): Promise<void> {
+/** Entered name, or the host name of the URL when it is left empty. */
+function projectName(): string {
+  if (name.value.trim()) return name.value.trim()
+  const normalized = normalizeUrl(url.value)
+  return normalized ? new URL(normalized).hostname : ''
+}
+
+async function selectBaseDir(): Promise<void> {
+  try {
+    const dir = await window.api.selectDirectory()
+    if (dir) baseDir.value = dir
+  } catch (err) {
+    createError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+async function createProject(start: boolean): Promise<void> {
+  if (creating.value) return
   urlError.value = ''
   createError.value = ''
   const normalizedUrl = normalizeUrl(url.value)
   if (!normalizedUrl) {
     urlError.value = t('wizard.urlError')
     return
-  }
-
-  let projectName = name.value.trim()
-  if (!projectName) {
-    try {
-      projectName = new URL(normalizedUrl).hostname
-    } catch {
-      projectName = normalizedUrl
-    }
   }
 
   const config: Record<string, unknown> = { concurrency: concurrency.value }
@@ -266,6 +327,7 @@ async function createProject(): Promise<void> {
     config.enableJsRendering = true
     config.captureAjax = true
   }
+  if (exportWarc.value) config.exportWarc = true
   if (domainRestriction.value !== 'same-host') {
     config.domainRestriction = domainRestriction.value
   }
@@ -277,12 +339,20 @@ async function createProject(): Promise<void> {
   creating.value = true
   try {
     const project = await projectStore.createProject({
-      name: projectName,
+      name: projectName(),
       url: normalizedUrl,
-      outputDir: '',
+      outputDir: outputDir.value,
       config
     })
     open.value = false
+    if (start) {
+      try {
+        await downloadStore.startCrawl(project.id)
+      } catch (err) {
+        startError.value = err instanceof Error ? err.message : String(err)
+        showStartError.value = true
+      }
+    }
     router.push(`/project/${project.id}`)
   } catch (err) {
     createError.value = err instanceof Error ? err.message : String(err)
@@ -293,6 +363,10 @@ async function createProject(): Promise<void> {
 </script>
 
 <style scoped>
+.output-path {
+  overflow-wrap: anywhere;
+}
+
 /* Pull the slider value bubble down so its wedge tip meets the thumb */
 :deep(.v-slider-thumb__label) {
   bottom: calc(var(--v-slider-thumb-size) / 2 - 6px) !important;

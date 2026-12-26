@@ -32,6 +32,7 @@
     "domainHint": "Escolha quais links são seguidos. Outros domínios são limitados pela profundidade e quantidade de páginas.",
     "dynamic": "Conteúdo dinâmico ou aplicativo de página única (SPA)",
     "dynamicHint": "Renderiza páginas no Chrome e salva respostas XHR/fetch como arquivos estáticos. Mais lento.",
+    "createAndStart": "Criar e baixar",
     "create": "Criar projeto",
     "urlError": "Digite um endereço web válido http:// ou https://."
   },
