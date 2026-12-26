@@ -71,6 +71,8 @@ export class Crawler extends EventEmitter {
   private alreadyRewritten = new Set<string>()
   /** url -> address it redirected to; relative links resolve against that. */
   private finalUrls = new Map<string, string>()
+  /** Addresses that no page mentions (/favicon.ico); they may be missing. */
+  private guessedUrls = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
   /** Pages saved (or being saved) in this run; enforces maxPages exactly. */
@@ -560,6 +562,11 @@ export class Crawler extends EventEmitter {
           this.emitStats()
           return
         }
+        if (!result.success && this.guessedUrls.has(url) && [404, 410].includes(result.statusCode)) {
+          this.log('debug', `Not available: ${url}`)
+          this.skipPage(url, 'not-available')
+          return
+        }
         if (!result.success) {
           this.handleFailure(url, result.error || `HTTP ${result.statusCode}`)
           return
@@ -703,6 +710,7 @@ export class Crawler extends EventEmitter {
 
       const discoveredUrls = this.parseContent(url, buffer, contentType, htmlContent)
       for (const discovered of discoveredUrls) {
+        if (discovered.sourceAttribute === 'implicit') this.guessedUrls.add(this.toCrawledUrl(discovered.url))
         this.enqueueUrl(discovered.url, url, linkDepth, discovered.type)
       }
 
@@ -795,7 +803,24 @@ export class Crawler extends EventEmitter {
     return []
   }
 
-  private enqueueUrl(rawUrl: string, parentUrl: string, parentDepth: number, discoveredType?: ResourceType): void {
+  /**
+   * When the start page redirects (http to https, or to www.), absolute links
+   * use the new address. Map them to the crawled one, as baseUrlOf() does for
+   * relative links, so that they are not foreign and nothing is saved twice.
+   */
+  private toCrawledUrl(url: string): string {
+    const finalUrl = this.finalUrls.get(this.project.url)
+    if (!finalUrl || !URL.canParse(url)) return url
+    const target = new URL(url)
+    const { origin } = new URL(this.project.url)
+    if (target.origin === origin || target.origin !== new URL(finalUrl).origin) return url
+    return origin + target.pathname + target.search + target.hash
+  }
+
+  private enqueueUrl(foundUrl: string, parentUrl: string, parentDepth: number, discoveredType?: ResourceType): void {
+    // tel:, blob: and similar links are no downloads
+    if (!/^https?:/i.test(foundUrl)) return
+    const rawUrl = this.toCrawledUrl(foundUrl)
     const type = discoveredType || guessResourceType(rawUrl)
     const depth = type === 'html' ? parentDepth + 1 : parentDepth
 
@@ -865,7 +890,7 @@ export class Crawler extends EventEmitter {
         continue
       }
 
-      if (!this.filter.shouldCrawl(response.url, depth)) continue
+      if (!this.filter.shouldCrawl(this.toCrawledUrl(response.url), depth)) continue
       if (!this.filter.shouldDownloadByMime(contentType)) continue
 
       try {
@@ -920,7 +945,8 @@ export class Crawler extends EventEmitter {
 
   private async rewriteAllUrls(): Promise<void> {
     this.log('info', 'Rewriting URLs for offline browsing...')
-    const lookup = (url: string): string | null => this.storage.getLocalPath(url)
+    const lookup = (url: string): string | null =>
+      this.storage.getLocalPath(url) ?? this.storage.getLocalPath(this.toCrawledUrl(url))
     const { readFile } = await import('node:fs/promises')
     const { readFileSync } = await import('node:fs')
     const { join, posix } = await import('node:path')

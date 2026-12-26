@@ -112,7 +112,7 @@ describe.skipIf(!chromium)('JS rendering', () => {
     expect(readFileSync(join(root(), 'photo.png')).equals(PNG)).toBe(true)
     expect(read('data.json')).toBe('{"a":1}')
     expect(read('f.zip')).toBe('ZIP')
-    expect(sm.getUrlStats('p1').failed).toBe(2) // /err and /favicon.ico
+    expect(sm.getUrlStats('p1').failed).toBe(1) // /err
   }, 60_000)
 })
 

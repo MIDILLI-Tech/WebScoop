@@ -123,3 +123,21 @@ describe('names of saved files', () => {
     expect(urlToFilePath('http://h.test/wiki/Inc./x.png')).toBe('h.test/wiki/Inc_/x.png')
   })
 })
+
+describe('links', () => {
+  it('treats the address the start page redirects to as the same site', async () => {
+    handler = (path, res) => {
+      const other = `http://localhost:${port}`
+      if (path === '/') {
+        res.writeHead(302, { location: `${other}/home` })
+        return void res.end()
+      }
+      html(res, path === '/home' ? `<a href="${other}/two.html">two</a><a href="tel:123">call</a>` : 'two')
+    }
+    await crawl(createProject())
+    expect(savedFiles()).toEqual(['index.html', 'two.html'])
+    expect(read('index.html')).toContain('href="./two.html"')
+    // The missing /favicon.ico is no failure, and tel: is no download.
+    expect(sm.getUrlStats('p1')).toMatchObject({ completed: 2, failed: 0, skipped: 1 })
+  })
+})

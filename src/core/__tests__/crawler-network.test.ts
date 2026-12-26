@@ -236,7 +236,7 @@ describe('redirects', () => {
     // The other host name is still known when a crawl is resumed.
     sm.updateUrlStatus('p1', `${project.url}a.html`, 'pending')
     await new Crawler(project, sm).start()
-    expect(sm.getUrlStats('p1')).toMatchObject({ pending: 0, skipped: 0 })
+    expect(sm.getUrlStats('p1')).toMatchObject({ pending: 0, skipped: 1 }) // /favicon.ico
   })
 })
 
