@@ -408,9 +408,9 @@ const statusColor = computed(() => {
   if (downloadStore.isRunning(props.projectId)) return 'success'
   if (downloadStore.isPaused(props.projectId)) return 'warning'
   if (downloadStore.isStopped(props.projectId)) return 'orange'
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'error'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'primary'
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'primary'
-  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'error'
   return 'grey'
 })
 
@@ -418,9 +418,9 @@ const statusIcon = computed(() => {
   if (downloadStore.isRunning(props.projectId)) return 'mdi-download'
   if (downloadStore.isPaused(props.projectId)) return 'mdi-pause-circle-outline'
   if (downloadStore.isStopped(props.projectId)) return 'mdi-stop-circle-outline'
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'mdi-alert-circle-outline'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'mdi-check-circle-outline'
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'mdi-check-circle-outline'
-  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'mdi-alert-circle-outline'
   return 'mdi-clock-outline'
 })
 
@@ -428,9 +428,9 @@ const statusLabel = computed(() => {
   if (downloadStore.isRunning(props.projectId)) return t('progress.downloading')
   if (downloadStore.isPaused(props.projectId)) return t('progress.paused')
   if (downloadStore.isStopped(props.projectId)) return t('progress.stopped')
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return t('progress.failed')
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return t('progress.done')
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return t('progress.done')
-  if (projectStore.getProjectById(props.projectId)?.status === 'error') return t('progress.failed')
   return t('progress.idle')
 })
 

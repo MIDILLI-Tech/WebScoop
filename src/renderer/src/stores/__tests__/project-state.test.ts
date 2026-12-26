@@ -63,7 +63,7 @@ describe('crawls started by the main process', () => {
   it('count the time since the run began', () => {
     vi.useFakeTimers()
     const store = useDownloadStore()
-    const running = { ...stats, startTime: new Date(Date.now() - 60_000).toISOString() }
+    const running = { ...stats, duration: undefined, startTime: new Date(Date.now() - 60_000).toISOString() }
     store.handleCrawlEvent('p', { type: 'stats-update', data: running })
     vi.advanceTimersByTime(5000)
     expect(store.getElapsed('p')).toBe(65)
@@ -131,5 +131,38 @@ describe('live crawl state', () => {
     expect(store.isRunning('a')).toBe(false)
     expect(store.getLogs('a')).toEqual([])
     expect(store.getStats('a').downloaded).toBe(0)
+  })
+})
+
+describe('runs that follow another one', () => {
+  const event = (type: string, extra = {}) => ({ type, data: stats, ...extra })
+
+  it('refresh the project row when the tray starts them, and leave out pauses', async () => {
+    api.getProject.mockResolvedValue({ id: 'p', status: 'crawling' })
+    useProjectStore().projects = [{ id: 'p', status: 'idle' }] as never
+    const store = useDownloadStore()
+    store.handleCrawlEvent('p', event('stats-update', {
+      data: { ...stats, duration: 5000, startTime: new Date(Date.now() - 60_000).toISOString() }
+    }))
+    await vi.waitFor(() => expect(useProjectStore().projects[0].status).toBe('crawling'))
+    expect(store.getElapsed('p')).toBe(5)
+    store.forgetProject('p')
+  })
+
+  it('do not report the earlier completion after a cancel', async () => {
+    api.startCrawl.mockResolvedValue({ success: true })
+    const store = useDownloadStore()
+    store.handleCrawlEvent('p', event('crawl-complete'))
+    await store.startCrawl('p')
+    store.handleCrawlEvent('p', event('crawl-complete', { cancelled: true }))
+    expect(store.consumeCompleted('p')).toBe(false)
+  })
+
+  it('keep the numbers of the last run when they cannot start', async () => {
+    api.startCrawl.mockRejectedValue(new Error('no proxy'))
+    const store = useDownloadStore()
+    store.handleCrawlEvent('p', event('crawl-complete'))
+    await expect(store.startCrawl('p')).rejects.toThrow('no proxy')
+    expect(store.getStats('p').downloaded).toBe(12)
   })
 })

@@ -230,6 +230,7 @@ watch(
     if (!isOpen) return
     url.value = ''
     name.value = ''
+    autoName = ''
     singlePage.value = false
     downloadImages.value = true
     downloadFiles.value = true
@@ -262,12 +263,16 @@ function normalizeUrl(raw: string): string | null {
   }
 }
 
+// The name follows a corrected address until the user edits it.
+let autoName = ''
+
 function autoFillName(): void {
-  if (name.value.trim()) return
+  if (name.value.trim() && name.value !== autoName) return
   const normalized = normalizeUrl(url.value)
   if (!normalized) return
   try {
-    name.value = new URL(normalized).hostname
+    autoName = new URL(normalized).hostname
+    name.value = autoName
   } catch {
     /* ignore */
   }
@@ -275,9 +280,10 @@ function autoFillName(): void {
 
 /** Entered name, or the host name of the URL when it is left empty. */
 function projectName(): string {
-  if (name.value.trim()) return name.value.trim()
+  // Enter creates the project without leaving the address field
+  if (name.value.trim() && name.value !== autoName) return name.value.trim()
   const normalized = normalizeUrl(url.value)
-  return normalized ? new URL(normalized).hostname : ''
+  return normalized ? new URL(normalized).hostname : name.value.trim()
 }
 
 async function selectBaseDir(): Promise<void> {

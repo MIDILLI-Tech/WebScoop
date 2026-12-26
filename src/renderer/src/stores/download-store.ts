@@ -100,6 +100,12 @@ function normalizeByType(
   return result
 }
 
+/** Electron wraps errors thrown by the main process in its own prefix. */
+function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err)
+  return message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+}
+
 export const useDownloadStore = defineStore('download', () => {
   const statsMap = ref<Record<string, CrawlStats>>({})
   const logsMap = ref<Record<string, LogEntry[]>>({})
@@ -135,8 +141,10 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
-  /** Seconds since the run began, also when the main process started it. */
+  /** Seconds the run has worked, also when the main process started it. */
   function _elapsedSince(stats: CrawlStats | undefined): number {
+    // Without pauses; older events only know the start time
+    if (stats?.duration !== undefined) return Math.round(stats.duration / 1000)
     const started = Date.parse(stats?.startTime ?? '')
     return Number.isNaN(started) ? 0 : Math.max(0, Math.round((Date.now() - started) / 1000))
   }
@@ -249,6 +257,8 @@ export const useDownloadStore = defineStore('download', () => {
           elapsedMap.value[projectId] = _elapsedSince(event.data)
           _startElapsedTimer(projectId)
           runningProjects.value.add(projectId)
+          justCompleted.value.delete(projectId)
+          _refreshProjectRow(projectId)
         }
         stoppedProjects.value.delete(projectId)
         break
@@ -351,6 +361,8 @@ export const useDownloadStore = defineStore('download', () => {
 
   async function startCrawl(projectId: string): Promise<void> {
     // Clear previous run state so a manual restart begins from 0% in UI.
+    const previousStats = statsMap.value[projectId]
+    justCompleted.value.delete(projectId)
     statsMap.value[projectId] = {
       totalUrls: 0,
       downloadedUrls: 0,
@@ -364,7 +376,15 @@ export const useDownloadStore = defineStore('download', () => {
     delete warcMap.value[projectId]
     delete concurrencyMap.value[projectId]
 
-    const result = await window.api.startCrawl(projectId)
+    let result: Awaited<ReturnType<typeof window.api.startCrawl>>
+    try {
+      result = await window.api.startCrawl(projectId)
+    } catch (err) {
+      // Nothing was started: keep showing the last run
+      if (previousStats) statsMap.value[projectId] = previousStats
+      else delete statsMap.value[projectId]
+      throw new Error(errorText(err), { cause: err })
+    }
     if (result?.success) {
       elapsedMap.value[projectId] = 0
       _stopElapsedTimer(projectId)
@@ -394,9 +414,7 @@ export const useDownloadStore = defineStore('download', () => {
 
   /** Show an error in the app-wide notice, for places without their own. */
   function reportError(err: unknown): void {
-    const message = err instanceof Error ? err.message : String(err)
-    // Electron wraps errors thrown by the main process in its own prefix.
-    startError.value = message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+    startError.value = errorText(err)
   }
 
   /**
