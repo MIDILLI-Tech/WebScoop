@@ -50,6 +50,11 @@ function extractUrlsFromValue(
 ): void {
   const parsed = valueParser(value)
   parsed.walk((node) => {
+    if (node.type === 'function' && /^(-webkit-)?image-set$/i.test(node.value)) {
+      for (const child of node.nodes) {
+        if (child.type === 'string') resolveAndPush(urls, child.value, baseUrl, sourceAttr)
+      }
+    }
     if (node.type === 'function' && node.value.toLowerCase() === 'url') {
       const inner = valueParser.stringify(node.nodes).trim()
       const cleaned = inner.replace(/^['"]|['"]$/g, '')

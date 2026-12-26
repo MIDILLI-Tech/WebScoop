@@ -272,7 +272,7 @@ export function toRootRelativeLinks(html: string, urlPath: string): string {
     .replace(
       /(\ssrcset\s*=\s*)(['"])([^'"]*)\2/gi,
       (_full, prefix, quote, value: string) =>
-        `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S+)/g, (_m, sep, link) => sep + resolveLink(link))}${quote}`
+        `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S*[^\s,])/g, (_m, sep, link) => sep + resolveLink(link))}${quote}`
     )
 }
 

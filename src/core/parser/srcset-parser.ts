@@ -1,28 +1,34 @@
+export interface SrcsetEntry {
+  url: string
+  /** "2x", "300w" or empty. */
+  descriptor: string
+}
+
 /**
- * Parse HTML srcset attribute values.
- * Returns an array of image URLs (descriptors stripped).
- *
- * srcset format: "url1 1x, url2 2x" or "url1 300w, url2 600w"
- *
- * Splitting is descriptor-aware so URLs that legitimately contain
- * commas (query strings, path segments) are not cut in half.
+ * Split an HTML srcset value ("url1 300w, url2 600w, url3") the way browsers
+ * do: an address ends at a space, so commas inside it are part of it. Only
+ * commas at its end separate it from the next entry.
  */
-const DESCRIPTOR = String.raw`(?:[\d.]+[wx]|\d+h)`
-const CANDIDATE_BOUNDARY = new RegExp(
-  `,(?=\\s*(?:\\S+\\s+)?${DESCRIPTOR}\\s*(?:,|$))`
-)
+export function splitSrcset(srcset: string): SrcsetEntry[] {
+  const entries: SrcsetEntry[] = []
+  const pattern = /[\s,]*(\S+)/y
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(srcset))) {
+    const url = match[1].replace(/,+$/, '')
+    let descriptor = ''
+    if (url === match[1]) {
+      const end = srcset.indexOf(',', pattern.lastIndex)
+      descriptor = srcset.slice(pattern.lastIndex, end < 0 ? undefined : end).trim()
+      pattern.lastIndex = end < 0 ? srcset.length : end
+    }
+    if (url) entries.push({ url, descriptor })
+  }
+  return entries
+}
 
+/** Image addresses of a srcset value, without descriptors. */
 export function parseSrcset(srcset: string): string[] {
-  if (!srcset) return []
-
-  return srcset
-    .split(CANDIDATE_BOUNDARY)
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      // Each entry is "url descriptor" — we only need the url part
-      const parts = entry.split(/\s+/)
-      return parts[0]
-    })
-    .filter((url) => url && !url.startsWith('data:'))
+  return splitSrcset(srcset)
+    .map((entry) => entry.url)
+    .filter((url) => !url.startsWith('data:'))
 }

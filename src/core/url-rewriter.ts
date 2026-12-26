@@ -1,5 +1,6 @@
 import { URL } from 'node:url'
 import { posix } from 'node:path'
+import { splitSrcset } from './parser/srcset-parser'
 
 type UrlLookup = (url: string) => string | null
 /** `fromPath` is the local file that relative links are resolved against. */
@@ -56,12 +57,18 @@ export function rewriteHtml(
 const MARKUP =
   /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
 
+const TAG_LINK =
+  /((?:href|src|poster|background|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+/** In scripts, "data = 'menu'" is a variable. */
+const SCRIPT_LINK = /((?:href|src|poster|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+
 function rewriteMarkup(markup: string, context: RewriteContext): string {
   let result = markup
 
   // Rewrite tag attributes: href, src, poster, data, action, background.
   // The <base> tag itself is replaced last.
-  const attrPattern = /((?:href|src|poster|data|action|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+  // Names such as data-src count too, but x-data and data-action hold no address.
+  const attrPattern = /^<script/i.test(markup) ? SCRIPT_LINK : TAG_LINK
   result = result.replace(attrPattern, (_full, prefix, double, single) =>
     prefix + rewriteAttribute(double, single, (value) => rewriteUrl(value.trim(), context))
   )
@@ -227,14 +234,32 @@ function rewriteCssImports(css: string, context: RewriteContext): string {
 /** url(plain) or url("quoted"); only quoted ones may hold spaces and brackets. */
 const CSS_URL = /url\(\s*(?:(&quot;|&#39;|['"])([^\n]*?)\1|([^'")\s]+))\s*\)/gi
 
-/** Addresses of all url() references in CSS. */
+/** image-set("a.png" 1x, "b.png" 2x), where addresses need no url(). */
+const IMAGE_SET =
+  /(image-set\()((?:[^()"']|"[^"\n]*"|'[^'\n]*'|\((?:[^()"']|"[^"\n]*"|'[^'\n]*')*\))*)\)/gi
+/** Strings of an image-set; those inside type("...") and url("...") are skipped. */
+const IMAGE_SET_STRING =
+  /\((?:[^()"']|"[^"\n]*"|'[^'\n]*')*\)|(&quot;|&#39;|['"])([^\n]*?)\1/gi
+
+/** Addresses of all url() and image-set() references in CSS. */
 export function findCssUrls(css: string): string[] {
-  return [...css.matchAll(CSS_URL)].map((match) => match[2] ?? match[3]).filter(Boolean)
+  const inImageSets = [...css.matchAll(IMAGE_SET)].flatMap((set) =>
+    [...set[2].matchAll(IMAGE_SET_STRING)].map((match) => match[2])
+  )
+  return [...css.matchAll(CSS_URL)].map((match) => match[2] ?? match[3]).concat(inImageSets).filter(Boolean)
 }
 
 function rewriteCssUrls(content: string, context: RewriteContext): string {
+  const withImageSets = content.replace(IMAGE_SET, (_full, open, set: string) =>
+    `${open}${set.replace(IMAGE_SET_STRING, (full, quote, value) => {
+      if (!value) return full
+      const address = decodeAttribute(value)
+      const rewritten = rewriteUrl(address, context)
+      return rewritten === address ? full : `${quote}${rewritten}${quote}`
+    })})`
+  )
   // Quotes inside style="..." attributes are written as &quot;
-  return content.replace(
+  return withImageSets.replace(
     CSS_URL,
     (full, quote = '', quoted, plain) => {
       const rawUrl = quoted ?? plain
@@ -246,20 +271,9 @@ function rewriteCssUrls(content: string, context: RewriteContext): string {
   )
 }
 
-const SRCSET_DESCRIPTOR = String.raw`(?:[\d.]+[wx]|\d+h)`
-const SRCSET_BOUNDARY = new RegExp(
-  `,(?=\\s*(?:\\S+\\s+)?${SRCSET_DESCRIPTOR}\\s*(?:,|$))`
-)
-
 function rewriteSrcset(srcset: string, context: RewriteContext): string {
-  return srcset
-    .split(SRCSET_BOUNDARY)
-    .map((entry) => {
-      const parts = entry.trim().split(/\s+/)
-      if (parts.length === 0 || !parts[0]) return entry
-      parts[0] = rewriteUrl(parts[0], context)
-      return parts.join(' ')
-    })
+  return splitSrcset(srcset)
+    .map(({ url, descriptor }) => `${rewriteUrl(url, context)} ${descriptor}`.trim())
     .join(', ')
 }
 
