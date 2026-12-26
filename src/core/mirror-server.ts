@@ -1,7 +1,7 @@
 import { createReadStream, existsSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { findProjectIndexFile } from './project-index'
 import { getBaseHref, urlToFilePath } from './url-rewriter'
@@ -404,7 +404,8 @@ async function handleRequest(
     return
   }
 
-  // Clean URLs: /help/getting-started -> help/getting-started.html
+  // Clean URLs: /help/getting-started -> help/getting-started.html, and files
+  // saved with the extension of their type: /avatar/1 -> avatar/1.png
   if (!requestUrl.pathname.endsWith('/')) {
     for (const suffix of ['.html', '.htm']) {
       const candidate = `${filePath}${suffix}`
@@ -413,6 +414,18 @@ async function handleRequest(
         await serveFile(site, req, res, candidate, candidateInfo.size)
         return
       }
+    }
+    // Not for page visits: /app must not show app.js instead of the page.
+    const isPageVisit = (req.headers.accept ?? '').includes('text/html')
+    const name = `${basename(filePath)}.`
+    const match = !isPageVisit && (await readdir(dirname(filePath)).catch(() => [])).find(
+      (entry) => entry.startsWith(name) && !entry.slice(name.length).includes('.')
+    )
+    const matchPath = match ? join(dirname(filePath), match) : ''
+    const matchInfo = match ? await fileInfo(matchPath) : null
+    if (matchInfo?.isFile) {
+      await serveFile(site, req, res, matchPath, matchInfo.size)
+      return
     }
   }
 

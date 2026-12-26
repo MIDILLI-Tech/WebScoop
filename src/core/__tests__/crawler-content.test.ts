@@ -1,0 +1,118 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Crawler } from '../crawler'
+import { resolveMirrorSite, startMirrorServer } from '../mirror-server'
+import { StateManager } from '../state-manager'
+import { defaultCrawlConfig, defaultStats, type CrawlConfig, type CrawlProject } from '../types'
+
+let dir: string
+let sm: StateManager
+let port: number
+let hits: string[]
+let handler: (path: string, res: ServerResponse, req: IncomingMessage) => void
+let closeServer: () => Promise<void>
+
+beforeEach(async () => {
+  hits = []
+  const server = createServer((req, res) => {
+    const path = req.url || '/'
+    if (path === '/favicon.ico') {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    hits.push(path)
+    handler(path, res, req)
+  })
+  await new Promise<void>((resolve) => server.listen(0, resolve))
+  port = (server.address() as AddressInfo).port
+  closeServer = () =>
+    new Promise((resolve) => {
+      server.close(() => resolve())
+      server.closeAllConnections()
+    })
+  dir = mkdtempSync(join(tmpdir(), 'webscoop-content-'))
+  sm = new StateManager(join(dir, 'state.db'))
+})
+
+afterEach(async () => {
+  await closeServer()
+  sm.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function html(res: ServerResponse, body: string, headers = {}): void {
+  res.writeHead(200, { 'content-type': 'text/html', ...headers })
+  res.end(body)
+}
+
+function createProject(config: Partial<CrawlConfig> = {}, incrementalOnly = false): CrawlProject {
+  const now = new Date().toISOString()
+  const project: CrawlProject = {
+    id: 'p1',
+    name: 'Files',
+    url: `http://127.0.0.1:${port}/`,
+    outputDir: join(dir, 'mirror'),
+    status: 'idle',
+    config: {
+      ...defaultCrawlConfig(),
+      requestDelay: 0,
+      retries: 0,
+      respectRobotsTxt: false,
+      ...config
+    },
+    stats: defaultStats(),
+    schedule: incrementalOnly ? { enabled: false, cron: '', incrementalOnly: true } : undefined,
+    createdAt: now,
+    updatedAt: now
+  }
+  sm.createProject(project)
+  return project
+}
+
+const crawl = (project: CrawlProject): Promise<void> => new Crawler(project, sm).start()
+const root = (): string => join(dir, 'mirror', '127.0.0.1')
+const read = (path: string): string => readFileSync(join(root(), path), 'utf-8')
+const savedFiles = (): string[] =>
+  readdirSync(root(), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(root().length + 1).replace(/\\/g, '/'))
+    .sort()
+
+function send(res: ServerResponse, type: string, body: string | Buffer, status = 200): void {
+  res.writeHead(status, { 'content-type': type })
+  res.end(body)
+}
+
+describe('names of saved files', () => {
+  it('follow the content for addresses without an extension', async () => {
+    handler = (path, res) => {
+      if (path === '/') {
+        return html(res, `<img src="/avatar/1"><link rel="stylesheet" href="/css2?family=A">
+          <link rel="stylesheet" href="/style.php"><a href="/download/5">zip</a><a href="/docs/2.1">docs</a>`)
+      }
+      if (path === '/avatar/1') return send(res, 'image/png', 'PNG')
+      if (path === '/download/5') return send(res, 'application/zip', 'ZIP')
+      if (path === '/docs/2.1') return html(res, 'docs')
+      send(res, 'text/css', 'a{}')
+    }
+    const project = createProject()
+    await crawl(project)
+    expect(savedFiles()).toEqual([
+      'avatar/1.png', expect.stringMatching(/^css2_\w+\.css$/), 'docs/2.1/index.html',
+      'download/5.zip', 'index.html', 'style.php.css'
+    ])
+    expect(read('index.html')).toContain('src="./avatar/1.png"')
+
+    // Scripts may still ask the mirror server for the original address.
+    const server = await startMirrorServer((await resolveMirrorSite(project.outputDir, project.url))!)
+    const answer = await fetch(new URL('/avatar/1', server.url))
+    expect(answer.headers.get('content-type')).toBe('image/png')
+    await answer.text()
+    await server.close()
+  })
+})

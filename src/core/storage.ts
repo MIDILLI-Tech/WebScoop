@@ -30,11 +30,43 @@ const MIME_TO_EXT: Record<string, string> = {
   'video/webm': '.webm',
   'audio/mpeg': '.mp3',
   'audio/ogg': '.ogg',
-  'application/pdf': '.pdf'
+  'application/pdf': '.pdf',
+  'text/plain': '.txt',
+  'text/csv': '.csv',
+  'text/markdown': '.md',
+  'text/calendar': '.ics',
+  'application/x-javascript': '.js',
+  'application/ecmascript': '.js',
+  'text/ecmascript': '.js',
+  'application/ld+json': '.json',
+  'application/manifest+json': '.json',
+  'application/rss+xml': '.xml',
+  'application/atom+xml': '.xml',
+  'image/jpg': '.jpg',
+  'image/vnd.microsoft.icon': '.ico',
+  'font/sfnt': '.ttf',
+  'application/vnd.ms-fontobject': '.eot',
+  'application/wasm': '.wasm',
+  'video/ogg': '.ogv',
+  'audio/mp4': '.m4a',
+  'audio/wav': '.wav',
+  'application/zip': '.zip',
+  'application/x-zip-compressed': '.zip',
+  'application/gzip': '.gz',
+  'application/x-7z-compressed': '.7z',
+  'application/vnd.rar': '.rar',
+  'application/msword': '.doc',
+  'application/vnd.ms-excel': '.xls',
+  'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'application/epub+zip': '.epub'
 }
+const KNOWN_EXT = new Set([...Object.values(MIME_TO_EXT), '.mjs', '.cjs', '.jpeg', '.map'])
 
 // Dynamic server extensions that break offline browsing when served as HTML
-const DYNAMIC_HTML_EXT = /^\.(php[0-9]?|asp|aspx|jsp|cgi|pl|shtml)$/i
+const DYNAMIC_HTML_EXT = /^\.(php[0-9]?|asp|aspx|ashx|axd|jsp|cgi|pl|shtml)$/i
 const HTML_EXT = /^\.(html?|xhtml|xht)$/i
 
 /** A page that an older version saved without .html, so that it did not open. */
@@ -116,7 +148,7 @@ export class FileStorage {
     contentType: string | undefined,
     ownerUrl: string | undefined
   ): string {
-    let finalPath = this.fixExtension(relativePath, contentType)
+    let finalPath = this.fixExtension(relativePath, contentType, ownerUrl)
 
     if (ownerUrl) {
       const owner = this.pathOwners.get(finalPath.toLowerCase())
@@ -129,10 +161,18 @@ export class FileStorage {
     return finalPath
   }
 
-  private fixExtension(relativePath: string, contentType?: string): string {
+  private fixExtension(relativePath: string, contentType?: string, ownerUrl = ''): string {
     if (!contentType) return relativePath
     const mime = contentType.split(';')[0].trim().toLowerCase()
     const correctExt = MIME_TO_EXT[mime]
+
+    // Addresses without an extension (/avatar/1, /css2?family=x) get the path
+    // of a page; an image or style sheet would not work as index.html.
+    const page = /^(.+)\/index\.html$/.exec(relativePath)
+    if (page && mime && !mime.includes('html') && !/\/index\.html?([?#]|$)/i.test(ownerUrl)) {
+      const name = page[1].includes('/') ? page[1] : `${page[1]}/index`
+      return name + (correctExt ?? '.bin')
+    }
     if (!correctExt) return relativePath
 
     const currentExt = extname(relativePath).toLowerCase()
@@ -145,6 +185,14 @@ export class FileStorage {
     }
     // A page whose address only looks like a file (/docs/2.1) becomes a folder,
     // so that it opens offline and /docs/2.1/intro has a place.
+    // style.php or bundle.min: browsers go by the extension of local files.
+    if (
+      !correctExt.endsWith('html') &&
+      (DYNAMIC_HTML_EXT.test(currentExt) ||
+        (['.css', '.js', '.svg'].includes(correctExt) && !KNOWN_EXT.has(currentExt) && !HTML_EXT.test(currentExt)))
+    ) {
+      return relativePath + correctExt
+    }
     if (correctExt.endsWith('html') && !HTML_EXT.test(currentExt)) {
       return `${relativePath}/index.html`
     }
