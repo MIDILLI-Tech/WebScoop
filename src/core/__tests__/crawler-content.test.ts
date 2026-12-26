@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateRawSync, gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
 import { resolveMirrorSite, startMirrorServer } from '../mirror-server'
@@ -181,5 +182,29 @@ describe('filters', () => {
     const lan = filter({}, 'http://192.168.1.5/', 'same-domain')
     expect(lan.shouldCrawl('http://192.168.1.5/a', 0)).toBe(true)
     expect(lan.shouldCrawl('http://10.7.1.5/', 0)).toBe(false)
+  })
+})
+
+describe('server answers', () => {
+  it('unpacks raw deflate and upper-case encodings', async () => {
+    handler = (path, res) => {
+      const start = path === '/'
+      res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': start ? 'GZIP' : 'deflate' })
+      res.end(start ? gzipSync('<a href="/b.html">b</a>') : deflateRawSync('raw deflate'))
+    }
+    await crawl(createProject())
+    expect(read('b.html')).toContain('raw deflate')
+  })
+
+  it('waits as long as Retry-After asks', async () => {
+    const times: number[] = []
+    handler = (_path, res) => {
+      times.push(Date.now())
+      if (times.length > 1) return html(res, 'ok')
+      res.writeHead(429, { 'retry-after': '1' })
+      res.end()
+    }
+    await crawl(createProject({ retries: 1, retryDelay: 10 }))
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(950)
   })
 })

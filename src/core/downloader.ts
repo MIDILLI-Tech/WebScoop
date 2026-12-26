@@ -1,5 +1,6 @@
-import { createGunzip, createInflate, createBrotliDecompress } from 'node:zlib'
-import { EventEmitter } from 'node:events'
+import { createGunzip, createInflate, createInflateRaw, createBrotliDecompress } from 'node:zlib'
+import { EventEmitter, once } from 'node:events'
+import type { Readable } from 'node:stream'
 import { createWriteStream } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -62,6 +63,27 @@ export function getAuthHeaders(config: Pick<CrawlConfig, 'auth'>): Record<string
   }
 
   return auth.headers || {}
+}
+
+/** Some servers send "deflate" without the zlib header; look at the first bytes. */
+async function startsWithZlibHeader(body: Readable): Promise<boolean> {
+  if (!body.readableLength && !body.readableEnded) {
+    await Promise.race([once(body, 'readable'), once(body, 'end')])
+  }
+  const start = body.read() as Buffer | null
+  if (!start) return true
+  body.unshift(start)
+  return (start[0] & 0x0f) === 8 && (start.length < 2 || start.readUInt16BE(0) % 31 === 0)
+}
+
+/** Longest wait that a server may ask for with Retry-After. */
+const MAX_RETRY_AFTER = 60_000
+
+function retryAfterMs(headers: Record<string, string>): number {
+  const value = headers['retry-after']?.trim()
+  if (!value) return 0
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return Number.isFinite(ms) ? Math.min(MAX_RETRY_AFTER, Math.max(0, ms)) : 0
 }
 
 export class Downloader extends EventEmitter {
@@ -253,7 +275,9 @@ export class Downloader extends EventEmitter {
       const retryableStatus =
         !success && (response.statusCode >= 500 || response.statusCode === 429)
       if (retryableStatus && retriesLeft > 0 && !this.cancelled) {
-        await this.delay(this.config.retryDelay * (this.config.retries - retriesLeft + 1))
+        if (response.file) unlink(response.file).catch(() => {})
+        const pause = this.config.retryDelay * (this.config.retries - retriesLeft + 1)
+        await this.delay(Math.max(pause, retryAfterMs(response.headers)))
         await this.waitWhilePaused()
         return this.downloadWithRetry(url, extraHeaders, retriesLeft - 1)
       }
@@ -376,13 +400,13 @@ export class Downloader extends EventEmitter {
 
     // Decompression pipeline
     const encodingHeader = res.headers['content-encoding']
-    const encoding = Array.isArray(encodingHeader) ? encodingHeader[0] : encodingHeader
+    const encoding = String(encodingHeader ?? '').trim().toLowerCase()
     let stream: NodeJS.ReadableStream = res.body as unknown as NodeJS.ReadableStream
     const decoder =
-      encoding === 'gzip'
+      encoding === 'gzip' || encoding === 'x-gzip'
         ? createGunzip()
         : encoding === 'deflate'
-          ? createInflate()
+          ? (await startsWithZlibHeader(res.body)) ? createInflate() : createInflateRaw()
           : encoding === 'br'
             ? createBrotliDecompress()
             : null
