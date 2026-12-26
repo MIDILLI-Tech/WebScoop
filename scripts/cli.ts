@@ -14,6 +14,7 @@
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { KnownUrl } from '../src/core/state-manager'
 import { basename, join, resolve } from 'node:path'
 import { Crawler } from '../src/core/crawler'
 import { JsRenderer } from '../src/core/renderer'
@@ -210,10 +211,32 @@ class JsonStateStore {
     }
   }
 
-  getPendingUrls(): Array<{ url: string; parentUrl: string | null; depth: number }> {
+  getPendingUrls(): KnownUrl[] {
+    return this.getUrlsByStatus('', 'pending')
+  }
+
+  getUrlsByStatus(_projectId: string, status: 'pending' | 'completed'): KnownUrl[] {
     return [...this.rows.entries()]
-      .filter(([, r]) => r.status === 'pending')
-      .map(([url, r]) => ({ url, parentUrl: r.parentUrl, depth: r.depth }))
+      .filter(([, r]) => r.status === status)
+      .map(([url, r]) => ({
+        url,
+        parentUrl: r.parentUrl,
+        depth: r.depth,
+        pageDepth: r.pageDepth ?? r.depth
+      }))
+  }
+
+  setFinalUrl(_projectId: string, url: string, finalUrl: string | null): void {
+    const row = this.rows.get(url)
+    if (!row) return
+    row.finalUrl = finalUrl ?? undefined
+    this.scheduleFlush()
+  }
+
+  getFinalUrls(): Array<{ url: string; finalUrl: string }> {
+    return [...this.rows.entries()].flatMap(([url, r]) =>
+      r.finalUrl ? [{ url, finalUrl: r.finalUrl }] : []
+    )
   }
 
   getCompletedUrls(): string[] {
@@ -248,9 +271,15 @@ class JsonStateStore {
     this.flush()
   }
 
-  addUrl(_projectId: string, url: string, parentUrl: string | null, depth: number): boolean {
+  addUrl(
+    _projectId: string,
+    url: string,
+    parentUrl: string | null,
+    depth: number,
+    pageDepth = depth
+  ): boolean {
     if (this.rows.has(url)) return false
-    this.rows.set(url, { status: 'pending', parentUrl, depth })
+    this.rows.set(url, { status: 'pending', parentUrl, depth, pageDepth })
     this.scheduleFlush()
     return true
   }

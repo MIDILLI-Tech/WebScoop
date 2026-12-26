@@ -76,11 +76,12 @@ export async function captureAuthCookies(loginUrl: string): Promise<string> {
           const cookieStr = relevant
             .map((c) => `${c.name}=${c.value}`)
             .join('; ')
-          authWindow.destroy()
+          // Settle first: destroy() fires 'closed', which resolves with ''.
           resolve(cookieStr)
         } catch (err) {
-          authWindow.destroy()
           reject(err)
+        } finally {
+          authWindow.destroy()
         }
       }
     })

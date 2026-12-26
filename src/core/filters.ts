@@ -48,7 +48,8 @@ export class FilterEngine {
     this.seedDomain = this.extractDomain(parsed.hostname)
   }
 
-  shouldCrawl(url: string, depth: number): boolean {
+  /** The start page is always visited for its links, even outside the include patterns. */
+  shouldCrawl(url: string, depth: number, isStartPage = false): boolean {
     if (this.maxDepth > 0 && depth > this.maxDepth) return false
 
     let parsed: URL
@@ -89,17 +90,18 @@ export class FilterEngine {
         } catch { /* skip invalid regex */ }
       }
     }
-    if (this.config.includePatterns.length > 0) {
-      let matched = false
-      for (const pattern of this.config.includePatterns) {
-        try {
-          if (new RegExp(pattern, 'i').test(urlStr)) { matched = true; break }
-        } catch { /* skip */ }
-      }
-      if (!matched) return false
-    }
+    return isStartPage || this.matchesIncludePatterns(urlStr)
+  }
 
-    return true
+  matchesIncludePatterns(url: string): boolean {
+    if (this.config.includePatterns.length === 0) return true
+    return this.config.includePatterns.some((pattern) => {
+      try {
+        return new RegExp(pattern, 'i').test(url)
+      } catch {
+        return false // skip invalid regex
+      }
+    })
   }
 
   shouldDownloadByMime(mimeType: string): boolean {

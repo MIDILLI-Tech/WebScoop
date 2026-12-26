@@ -4,6 +4,13 @@ import { mkdirSync } from 'node:fs'
 import type { CrawlProject, AppSettings, SavedFile } from './types'
 import { defaultAppSettings, normalizeUserAgent } from './types'
 
+export interface KnownUrl {
+  url: string
+  parentUrl: string | null
+  depth: number
+  pageDepth: number
+}
+
 export class StateManager {
   private db: Database.Database
 
@@ -76,6 +83,8 @@ export class StateManager {
     const hasColumn = (name: string): boolean => urlCols.some((c) => c.name === name)
     if (!hasColumn('etag')) this.db.exec('ALTER TABLE urls ADD COLUMN etag TEXT')
     if (!hasColumn('last_modified')) this.db.exec('ALTER TABLE urls ADD COLUMN last_modified TEXT')
+    if (!hasColumn('final_url')) this.db.exec('ALTER TABLE urls ADD COLUMN final_url TEXT')
+    if (!hasColumn('page_depth')) this.db.exec('ALTER TABLE urls ADD COLUMN page_depth INTEGER')
     if (!hasColumn('rewritten')) {
       this.db.exec('ALTER TABLE urls ADD COLUMN rewritten INTEGER NOT NULL DEFAULT 0')
       // Completed crawls from older versions already went through URL rewriting.
@@ -152,13 +161,14 @@ export class StateManager {
     projectId: string,
     url: string,
     parentUrl: string | null,
-    depth: number
+    depth: number,
+    pageDepth: number = depth
   ): boolean {
     try {
       this.db.prepare(`
-        INSERT INTO urls (project_id, url, parent_url, depth, status, created_at)
-        VALUES (?, ?, ?, ?, 'pending', ?)
-      `).run(projectId, url, parentUrl, depth, new Date().toISOString())
+        INSERT INTO urls (project_id, url, parent_url, depth, page_depth, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?)
+      `).run(projectId, url, parentUrl, depth, pageDepth, new Date().toISOString())
       return true
     } catch {
       return false // unique constraint violation = already tracked
@@ -214,12 +224,30 @@ export class StateManager {
     return result.changes
   }
 
-  getPendingUrls(projectId: string): Array<{ url: string; parentUrl: string | null; depth: number }> {
+  getPendingUrls(projectId: string): KnownUrl[] {
+    return this.getUrlsByStatus(projectId, 'pending')
+  }
+
+  /** URLs of the given status with the link depth they were found at. */
+  getUrlsByStatus(projectId: string, status: 'pending' | 'completed'): KnownUrl[] {
     return this.db.prepare(`
-      SELECT url, parent_url as parentUrl, depth FROM urls
-      WHERE project_id = ? AND status = 'pending'
+      SELECT url, parent_url AS parentUrl, depth, COALESCE(page_depth, depth) AS pageDepth FROM urls
+      WHERE project_id = ? AND status = ?
       ORDER BY depth ASC
-    `).all(projectId) as any[]
+    `).all(projectId, status) as KnownUrl[]
+  }
+
+  /** Remember where a URL redirected to (null when it did not redirect). */
+  setFinalUrl(projectId: string, url: string, finalUrl: string | null): void {
+    this.db
+      .prepare('UPDATE urls SET final_url = ? WHERE project_id = ? AND url = ?')
+      .run(finalUrl, projectId, url)
+  }
+
+  getFinalUrls(projectId: string): Array<{ url: string; finalUrl: string }> {
+    return this.db
+      .prepare('SELECT url, final_url AS finalUrl FROM urls WHERE project_id = ? AND final_url IS NOT NULL')
+      .all(projectId) as Array<{ url: string; finalUrl: string }>
   }
 
   getCompletedUrls(projectId: string): string[] {

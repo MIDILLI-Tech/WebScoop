@@ -132,6 +132,8 @@ export interface DownloadResult {
   success: boolean
   error?: string
   headers: Record<string, string>
+  /** Address that delivered the response, after following redirects. */
+  finalUrl?: string
   /** Conditional request hit (HTTP 304) — the local copy is still current. */
   notModified?: boolean
 }

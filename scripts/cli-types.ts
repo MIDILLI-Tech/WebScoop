@@ -2,6 +2,8 @@ export interface UrlStatusRow {
   status: string
   parentUrl: string | null
   depth: number
+  pageDepth?: number
+  finalUrl?: string
   error?: string
   localPath?: string
   contentType?: string

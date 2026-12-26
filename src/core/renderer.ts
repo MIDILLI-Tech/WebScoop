@@ -16,6 +16,8 @@ export interface SkippedApiResponses {
 
 export interface RenderResult {
   html: string
+  /** Address of the page after following HTTP redirects. */
+  finalUrl: string
   resources: string[]
   apiResponses: CapturedApiResponse[]
   skippedApiResponses: SkippedApiResponses
@@ -168,7 +170,7 @@ export class JsRenderer {
       }
 
       // Navigate
-      await page.goto(url, {
+      const response = await page.goto(url, {
         waitUntil: 'networkidle0',
         timeout: 30_000
       })
@@ -193,6 +195,7 @@ export class JsRenderer {
 
       return {
         html,
+        finalUrl: response?.url() || url,
         resources: [...new Set(interceptedResources)],
         apiResponses: capturedResponses,
         skippedApiResponses
@@ -231,10 +234,9 @@ export class JsRenderer {
   }
 
   async close(): Promise<void> {
-    if (this.browser) {
-      await this.browser.close().catch(() => {})
-      this.browser = null
-    }
+    const browser = this.browser
+    this.browser = null
+    await browser?.close().catch(() => {})
   }
 
   private async autoScroll(page: Page): Promise<void> {

@@ -38,7 +38,9 @@ const DYNAMIC_HTML_EXT = /^\.(php[0-9]?|asp|aspx|jsp|cgi|pl|shtml)$/i
 export class FileStorage {
   private outputDir: string
   private writtenFiles = new Map<string, string>() // url -> localPath
-  private pathOwners = new Map<string, string>() // relativePath -> owner url
+  // lower-cased relativePath -> owner url: Windows and macOS treat About.html
+  // and about.html as the same file
+  private pathOwners = new Map<string, string>()
   private originalUrls = new Map<string, string>() // canonical url -> url as crawled
   private restoredUrls = new Set<string>() // canonical urls saved by an earlier run
 
@@ -107,11 +109,11 @@ export class FileStorage {
     let finalPath = this.fixExtension(relativePath, contentType)
 
     if (ownerUrl) {
-      const owner = this.pathOwners.get(finalPath)
+      const owner = this.pathOwners.get(finalPath.toLowerCase())
       if (owner && owner !== ownerUrl) {
         finalPath = this.uniquePath(finalPath, ownerUrl)
       }
-      this.pathOwners.set(finalPath, ownerUrl)
+      this.pathOwners.set(finalPath.toLowerCase(), ownerUrl)
     }
 
     return finalPath
@@ -139,7 +141,7 @@ export class FileStorage {
     const base = ext ? path.slice(0, -ext.length) : path
     for (let i = 1; ; i++) {
       const candidate = `${base}_${i}${ext}`
-      const owner = this.pathOwners.get(candidate)
+      const owner = this.pathOwners.get(candidate.toLowerCase())
       if (!owner || owner === ownerUrl) return candidate
     }
   }
@@ -160,7 +162,7 @@ export class FileStorage {
    */
   restore(url: string, localPath: string): void {
     this.register(url, localPath)
-    this.pathOwners.set(localPath, url)
+    this.pathOwners.set(localPath.toLowerCase(), url)
     this.restoredUrls.add(this.canonicalUrl(url))
   }
 

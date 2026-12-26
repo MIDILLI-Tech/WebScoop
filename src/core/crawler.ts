@@ -63,6 +63,8 @@ export class Crawler extends EventEmitter {
   private savedContentTypes = new Map<string, string>()
   /** Files from an earlier run whose links were already rewritten. */
   private alreadyRewritten = new Set<string>()
+  /** url -> address it redirected to; relative links resolve against that. */
+  private finalUrls = new Map<string, string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
   /** Pages saved (or being saved) in this run; enforces maxPages exactly. */
@@ -162,6 +164,12 @@ export class Crawler extends EventEmitter {
     const pendingUrls = this.stateManager.getPendingUrls(this.project.id)
     const completedUrls = this.stateManager.getCompletedUrls(this.project.id)
     const incremental = this.project.schedule?.incrementalOnly === true
+    this.finalUrls.clear()
+    if (pendingUrls.length > 0 || incremental) {
+      for (const { url, finalUrl } of this.stateManager.getFinalUrls(this.project.id)) {
+        this.finalUrls.set(url, finalUrl)
+      }
+    }
 
     if (pendingUrls.length > 0) {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
@@ -172,6 +180,7 @@ export class Crawler extends EventEmitter {
           url: pu.url,
           parentUrl: pu.parentUrl,
           depth: pu.depth,
+          pageDepth: pu.pageDepth,
           priority: 0,
           // Type is not persisted; re-guess from the URL so assets keep
           // asset semantics (depth/renderer/limit handling) after resume.
@@ -193,11 +202,16 @@ export class Crawler extends EventEmitter {
         type: 'html',
         retries: 0
       })
-      for (const url of completedUrls) {
+      // Keep the depth each URL was found at, or every run would reach deeper.
+      for (const { url, depth, pageDepth } of this.stateManager.getUrlsByStatus(
+        this.project.id,
+        'completed'
+      )) {
         this.queue.enqueue({
           url,
           parentUrl: null,
-          depth: 0,
+          depth,
+          pageDepth,
           priority: 0,
           type: guessResourceType(url),
           retries: 0
@@ -314,6 +328,7 @@ export class Crawler extends EventEmitter {
     this.cancelled = true
     this.paused = false
     this.downloader.cancel()
+    void this.renderer?.close() // ends page renders that are still running
     this.log('info', 'Crawl cancellation requested')
   }
 
@@ -415,6 +430,7 @@ export class Crawler extends EventEmitter {
     // type until they are downloaded, but page limits apply to them as well.
     const pageLike = shouldRenderResource(type, url)
     const pageDepth = item.pageDepth ?? depth
+    const isStartPage = url === this.project.url
     this.stats.currentUrl = url
     this.emitStats()
 
@@ -433,7 +449,7 @@ export class Crawler extends EventEmitter {
     }
 
     // Check filters
-    if (!this.filter.shouldCrawl(url, depth)) {
+    if (!this.filter.shouldCrawl(url, depth, isStartPage)) {
       this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'filtered')
       this.stats.skippedUrls++
       return
@@ -467,16 +483,22 @@ export class Crawler extends EventEmitter {
         this.renderer &&
         pageLike &&
         !this.hasReachedPageLimit() &&
-        this.filter.shouldCrawl(url, pageDepth)
+        this.filter.shouldCrawl(url, pageDepth, isStartPage)
       ) {
         try {
           rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
         } catch (err) {
+          if (this.cancelled) return
           this.recordRenderFailure(url, err instanceof Error ? err.message : String(err))
         }
       }
 
       if (rendered) {
+        this.recordFinalUrl(url, rendered.finalUrl)
+        if (this.leavesAllowedSite(url)) {
+          this.skipPage(url, 'filtered')
+          return
+        }
         htmlContent = rendered.html
         renderedHtmlBase = rendered.html
         buffer = Buffer.from(rendered.html, 'utf-8')
@@ -507,6 +529,8 @@ export class Crawler extends EventEmitter {
         const result = await this.downloader.download(url, extraHeaders)
         if (result.notModified) {
           this.stats.skippedUrls++
+          // Unchanged pages are part of the copy and count for the page limit.
+          if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
           this.log('debug', `Unchanged (304): ${url}`)
           this.emitStats()
           return
@@ -515,6 +539,7 @@ export class Crawler extends EventEmitter {
           this.handleFailure(url, result.error || 'Download failed')
           return
         }
+        this.recordFinalUrl(url, result.finalUrl)
         contentType = result.contentType
         responseHeaders = result.headers
         responseStatus = result.statusCode
@@ -530,6 +555,11 @@ export class Crawler extends EventEmitter {
       }
 
       const mimeType = contentType.split(';')[0].trim().toLowerCase()
+      if (mimeType.includes('html') && this.leavesAllowedSite(url)) {
+        this.log('debug', `Skipped, redirects to another site: ${url}`)
+        this.skipPage(url, 'filtered')
+        return
+      }
       // The WARC export keeps the original response bytes (before charset
       // normalization) or the rendered DOM without the offline AJAX bridge.
       const originalBody = !renderedHtml && this.warc ? buffer : null
@@ -558,12 +588,13 @@ export class Crawler extends EventEmitter {
 
       const isPage = pageLike && mimeType.includes('html')
       const linkDepth = isPage ? pageDepth : depth
-      if (isPage && !this.filter.shouldCrawl(url, pageDepth)) {
+      if (isPage && !this.filter.shouldCrawl(url, pageDepth, isStartPage)) {
         this.skipPage(url, 'filtered')
         return
       }
 
-      const shouldPersist = this.filter.shouldPersist(url, contentType)
+      const shouldPersist =
+        this.filter.shouldPersist(url, contentType) && this.filter.matchesIncludePatterns(url)
 
       // Still parse HTML/CSS/JS for discovery, but do not save files excluded by extension filters.
       if (!shouldPersist) {
@@ -656,6 +687,54 @@ export class Crawler extends EventEmitter {
     }
   }
 
+  private recordFinalUrl(url: string, finalUrl: string | undefined): void {
+    if (finalUrl && finalUrl !== url) {
+      this.finalUrls.set(url, finalUrl)
+      this.stateManager.setFinalUrl(this.project.id, url, finalUrl)
+    } else if (this.finalUrls.delete(url)) {
+      this.stateManager.setFinalUrl(this.project.id, url, null)
+    }
+  }
+
+  /** Host the start page redirects to (for example www.), another name of the site. */
+  private get siteAlias(): string | null {
+    const finalUrl = this.finalUrls.get(this.project.url)
+    return finalUrl ? new URL(finalUrl).hostname : null
+  }
+
+  /** True when a redirect led to a host outside the domain restriction. */
+  private leavesAllowedSite(url: string): boolean {
+    const finalUrl = this.finalUrls.get(url)
+    if (!finalUrl) return false
+    const host = new URL(finalUrl).hostname
+    return host !== this.siteAlias && !this.filter.isDomainAllowed(host)
+  }
+
+  /**
+   * Address that relative links of a file resolve against: the redirect
+   * target. Redirects within the site that only change the scheme or lead to
+   * the site's alias host keep the crawled origin, so all files stay in one
+   * host folder and robots.txt keeps applying.
+   */
+  private baseUrlOf(url: string): string {
+    const finalUrl = this.finalUrls.get(url)
+    if (!finalUrl) return url
+    const base = new URL(finalUrl)
+    const crawled = new URL(url)
+    const origin =
+      base.hostname === crawled.hostname && !base.port && !crawled.port
+        ? crawled
+        : base.hostname === this.siteAlias && base.hostname !== crawled.hostname
+          ? new URL(this.project.url)
+          : null
+    if (origin) {
+      base.protocol = origin.protocol
+      base.hostname = origin.hostname
+      base.port = origin.port
+    }
+    return base.toString()
+  }
+
   /** Drop a downloaded page that is outside the page or depth limit. */
   private skipPage(url: string, reason: string): void {
     this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, reason)
@@ -671,19 +750,20 @@ export class Crawler extends EventEmitter {
     htmlContent: string | null
   ): DiscoveredUrl[] {
     const content = htmlContent ?? buffer.toString('utf-8')
+    const baseUrl = this.baseUrlOf(url)
     const mime = contentType.split(';')[0].trim().toLowerCase()
 
     if (mime.includes('html')) {
-      return parseHtml(content, url)
+      return parseHtml(content, baseUrl)
     }
     if (mime.includes('css')) {
-      return parseCss(content, url)
+      return parseCss(content, baseUrl)
     }
     if (mime.includes('javascript')) {
-      return parseJs(content, url)
+      return parseJs(content, baseUrl)
     }
     if (mime.includes('svg')) {
-      return parseSvg(content, url)
+      return parseSvg(content, baseUrl)
     }
 
     return []
@@ -723,7 +803,7 @@ export class Crawler extends EventEmitter {
       if (type === 'html' && external && this.config.domainRestriction === 'any') {
         this.externalPagesQueued++
       }
-      this.stateManager.addUrl(this.project.id, rawUrl, parentUrl, depth)
+      this.stateManager.addUrl(this.project.id, rawUrl, parentUrl, depth, parentDepth + 1)
       this.stats.totalUrls++
       this.emitEvent('url-queued', { url: rawUrl, depth, type })
 
@@ -936,6 +1016,10 @@ export class Crawler extends EventEmitter {
       const isHtml = mime.includes('html') || /\.x?html?$/i.test(localPath)
       const isCss = mime.includes('css') || /\.css$/i.test(localPath)
       if (!isHtml && !isCss) continue
+      const baseUrl = this.baseUrlOf(url)
+      // The redirect target itself may not be saved: point it at this file.
+      const pageLookup = (target: string): string | null =>
+        target === baseUrl ? localPath : lookup(target)
 
       try {
         // Files rewritten by an earlier run only need links to newly saved
@@ -954,12 +1038,12 @@ export class Crawler extends EventEmitter {
         const absoluteFile = join(this.storage.root, localPath)
         const content = await readFile(absoluteFile, 'utf-8')
         let rewritten = isHtml
-          ? rewriteHtml(content, url, lookup, isLocalLink)
-          : rewriteCss(content, url, lookup, isLocalLink)
+          ? rewriteHtml(content, baseUrl, pageLookup, isLocalLink)
+          : rewriteCss(content, baseUrl, pageLookup, isLocalLink)
 
         if (isHtml && !linksOnly) {
           const inlined = inlineHtmlModuleScripts(rewritten, {
-            pageUrl: url,
+            pageUrl: baseUrl,
             resolveScriptSrc: (src) => resolveScriptSrc(localPath, src),
             loadModule,
             moduleUrlExpression: (moduleUrl) => moduleUrlExpression(localPath, moduleUrl),

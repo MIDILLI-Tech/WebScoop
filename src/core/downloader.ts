@@ -19,6 +19,7 @@ interface RawResponse {
   statusCode: number
   headers: Record<string, string>
   contentType: string
+  finalUrl: string
   notModified?: boolean
   /** When set, the body was streamed to this temp file (data is empty). */
   size?: number
@@ -55,7 +56,10 @@ export class Downloader extends EventEmitter {
   private cookieJar = new CookieJar()
   private config: CrawlConfig
   private dispatcher: ProxyAgent | null = null
-  private activeRequests = new Map<string, AbortController>()
+  /** Requests in flight, from connecting until the last body byte. */
+  private activeRequests = new Set<AbortController>()
+  /** Ends running delays early so cancel() does not wait for them. */
+  private delayWakers = new Set<() => void>()
   private paused = false
   private cancelled = false
   private pauseWaiters: Array<() => void> = []
@@ -131,9 +135,7 @@ export class Downloader extends EventEmitter {
 
     return (this.queue.add(async () => {
       // Pause gate: wait here instead of failing, so nothing is ever lost.
-      while (this.paused && !this.cancelled) {
-        await new Promise<void>((resolve) => this.pauseWaiters.push(resolve))
-      }
+      await this.waitWhilePaused()
       if (this.cancelled) return this.errorResult(url, 'Download cancelled')
 
       if (this.config.requestDelay > 0) {
@@ -160,10 +162,8 @@ export class Downloader extends EventEmitter {
   cancel(): void {
     this.cancelled = true
     this.resume() // release pause-gated tasks so they can exit cleanly
-    for (const [url, controller] of this.activeRequests) {
-      controller.abort()
-      this.activeRequests.delete(url)
-    }
+    for (const controller of this.activeRequests) controller.abort()
+    for (const wake of [...this.delayWakers]) wake()
     // Remove temp files of streamed downloads that were never consumed
     for (const [, file] of this.streamedFiles) {
       unlink(file).catch(() => {})
@@ -214,6 +214,12 @@ export class Downloader extends EventEmitter {
     }
   }
 
+  private async waitWhilePaused(): Promise<void> {
+    while (this.paused && !this.cancelled) {
+      await new Promise<void>((resolve) => this.pauseWaiters.push(resolve))
+    }
+  }
+
   private looksLikeSetCookie(line: string): boolean {
     const firstPair = line.split(';')[0] || ''
     const eq = firstPair.indexOf('=')
@@ -226,6 +232,7 @@ export class Downloader extends EventEmitter {
     extraHeaders: Record<string, string>,
     retriesLeft: number
   ): Promise<DownloadResult> {
+    if (this.cancelled) return this.errorResult(url, 'Download cancelled')
     try {
       this.emit('download-start', { url })
       const response = await this.performRequest(url, extraHeaders, 0)
@@ -238,6 +245,7 @@ export class Downloader extends EventEmitter {
         !success && (response.statusCode >= 500 || response.statusCode === 429)
       if (retryableStatus && retriesLeft > 0 && !this.cancelled) {
         await this.delay(this.config.retryDelay * (this.config.retries - retriesLeft + 1))
+        await this.waitWhilePaused()
         return this.downloadWithRetry(url, extraHeaders, retriesLeft - 1)
       }
 
@@ -257,16 +265,17 @@ export class Downloader extends EventEmitter {
         size,
         success,
         headers: response.headers,
+        finalUrl: response.finalUrl,
         notModified: response.notModified === true
       }
     } catch (err) {
       if (
         !(err instanceof NonRetryableError) &&
         retriesLeft > 0 &&
-        !this.cancelled &&
-        !this.paused
+        !this.cancelled
       ) {
         await this.delay(this.config.retryDelay * (this.config.retries - retriesLeft + 1))
+        await this.waitWhilePaused()
         return this.downloadWithRetry(url, extraHeaders, retriesLeft - 1)
       }
       const message = err instanceof Error ? err.message : String(err)
@@ -279,6 +288,24 @@ export class Downloader extends EventEmitter {
     url: string,
     extraHeaders: Record<string, string>,
     redirectCount: number
+  ): Promise<RawResponse> {
+    const controller = new AbortController()
+    this.activeRequests.add(controller)
+    try {
+      return await this.fetchResponse(url, extraHeaders, redirectCount, controller.signal)
+    } catch (err) {
+      controller.abort() // drop the connection of a half-read body
+      throw err
+    } finally {
+      this.activeRequests.delete(controller)
+    }
+  }
+
+  private async fetchResponse(
+    url: string,
+    extraHeaders: Record<string, string>,
+    redirectCount: number,
+    signal: AbortSignal
   ): Promise<RawResponse> {
     if (redirectCount > 10) {
       throw new Error('Too many redirects')
@@ -301,22 +328,14 @@ export class Downloader extends EventEmitter {
       ...extraHeaders
     }
 
-    const controller = new AbortController()
-    this.activeRequests.set(url, controller)
-
-    let res
-    try {
-      res = await request(url, {
-        method: 'GET',
-        headers,
-        dispatcher: this.dispatcher ?? undefined,
-        signal: controller.signal,
-        headersTimeout: this.config.timeout,
-        bodyTimeout: this.config.timeout
-      })
-    } finally {
-      this.activeRequests.delete(url)
-    }
+    const res = await request(url, {
+      method: 'GET',
+      headers,
+      dispatcher: this.dispatcher ?? undefined,
+      signal,
+      headersTimeout: this.config.timeout,
+      bodyTimeout: this.config.timeout
+    })
 
     const statusCode = res.statusCode
 
@@ -344,6 +363,7 @@ export class Downloader extends EventEmitter {
         statusCode: 304,
         headers: {},
         contentType: '',
+        finalUrl: url,
         notModified: true
       }
     }
@@ -352,9 +372,20 @@ export class Downloader extends EventEmitter {
     const encodingHeader = res.headers['content-encoding']
     const encoding = Array.isArray(encodingHeader) ? encodingHeader[0] : encodingHeader
     let stream: NodeJS.ReadableStream = res.body as unknown as NodeJS.ReadableStream
-    if (encoding === 'gzip') stream = stream.pipe(createGunzip())
-    else if (encoding === 'deflate') stream = stream.pipe(createInflate())
-    else if (encoding === 'br') stream = stream.pipe(createBrotliDecompress())
+    const decoder =
+      encoding === 'gzip'
+        ? createGunzip()
+        : encoding === 'deflate'
+          ? createInflate()
+          : encoding === 'br'
+            ? createBrotliDecompress()
+            : null
+    if (decoder) {
+      // pipe() does not forward errors: without this a dropped connection or a
+      // timeout would leave the decoder waiting for data forever.
+      res.body.on('error', (err) => decoder.destroy(err))
+      stream = res.body.pipe(decoder)
+    }
 
     const responseHeaders: Record<string, string> = {}
     for (const [key, value] of Object.entries(res.headers)) {
@@ -365,7 +396,6 @@ export class Downloader extends EventEmitter {
     const contentLength = parseInt(responseHeaders['content-length'] || '0', 10)
     if (this.config.maxFileSize > 0 && contentLength > this.config.maxFileSize) {
       res.body.destroy()
-      this.activeRequests.delete(url)
       throw new NonRetryableError(`File exceeds max size: ${this.config.maxFileSize} bytes`)
     }
 
@@ -374,7 +404,7 @@ export class Downloader extends EventEmitter {
     // parsed for link discovery afterwards).
     const contentTypeRaw = responseHeaders['content-type'] || ''
     if (contentLength > STREAM_THRESHOLD && !isTextContentType(contentTypeRaw)) {
-      return await this.streamToFile(url, res.body as unknown as NodeJS.ReadableStream, {
+      return await this.streamToFile(url, stream, {
         statusCode,
         totalSize: contentLength,
         responseHeaders,
@@ -388,16 +418,11 @@ export class Downloader extends EventEmitter {
       let settled = false
       const totalSize = parseInt(responseHeaders['content-length'] || '0', 10)
       const maxSize = this.config.maxFileSize
-      const cleanup = (): void => {
-        res.body.destroy()
-        this.activeRequests.delete(url)
-      }
 
       stream.on('data', (chunk: Buffer) => {
         downloaded += chunk.length
         if (maxSize > 0 && downloaded > maxSize) {
           settled = true
-          cleanup()
           reject(new NonRetryableError(`File exceeds max size: ${maxSize} bytes`))
           return
         }
@@ -411,11 +436,11 @@ export class Downloader extends EventEmitter {
       stream.on('end', () => {
         if (settled) return
         settled = true
-        this.activeRequests.delete(url)
         resolve({
           data: Buffer.concat(chunks),
           statusCode,
           headers: responseHeaders,
+          finalUrl: url,
           contentType: (contentTypeRaw || '').split(';')[0].trim()
         })
       })
@@ -423,7 +448,6 @@ export class Downloader extends EventEmitter {
       stream.on('error', (err) => {
         if (settled) return
         settled = true
-        cleanup()
         reject(err instanceof Error ? err : new Error(String(err)))
       })
     })
@@ -517,9 +541,10 @@ export class Downloader extends EventEmitter {
       const fail = (err: Error): void => {
         if (settled) return
         settled = true
+        // Windows cannot delete a file that is still open
+        out.once('close', () => unlink(tempPath).catch(() => {}))
         out.destroy()
         ;(stream as unknown as { destroy?: () => void }).destroy?.()
-        unlink(tempPath).catch(() => {})
         reject(err)
       }
 
@@ -557,6 +582,7 @@ export class Downloader extends EventEmitter {
           statusCode: meta.statusCode,
           headers: meta.responseHeaders,
           contentType: meta.contentType,
+          finalUrl: url,
           file: tempPath
         })
       })
@@ -564,7 +590,15 @@ export class Downloader extends EventEmitter {
   }
 
   private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms))
+    return new Promise((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer)
+        this.delayWakers.delete(wake)
+        resolve()
+      }
+      const timer = setTimeout(wake, ms)
+      this.delayWakers.add(wake)
+    })
   }
 
   /**
