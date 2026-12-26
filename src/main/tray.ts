@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron'
+import type { CrawlStats } from '../core/types'
 
 export interface TrayProjectItem {
   id: string
@@ -53,6 +54,17 @@ export function getTrayTooltip(state: TrayState, t: TrayTranslate): string {
   }
 
   return 'WebScoop'
+}
+
+/** Progress as in the project view: failed and skipped files are finished too. */
+export function crawlFraction(stats: CrawlStats | undefined): number {
+  if (!stats) return 0
+  const done = stats.filesDownloaded
+  const remaining = Math.max(
+    0,
+    stats.totalUrls - stats.downloadedUrls - stats.failedUrls - stats.skippedUrls
+  )
+  return done + remaining > 0 ? done / (done + remaining) : 0
 }
 
 /**

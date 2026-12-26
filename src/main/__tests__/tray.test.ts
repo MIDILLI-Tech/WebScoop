@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { buildTrayMenuTemplate, getTrayTooltip, type TrayState } from '../tray'
+import { buildTrayMenuTemplate, getTrayTooltip, type TrayState, crawlFraction } from '../tray'
 import { mainT } from '../i18n'
 
 const t = (key: string, params: Record<string, string> = {}): string => mainT('en', key, params)
@@ -115,5 +115,16 @@ describe('tray menu', () => {
     pauseItem?.click?.({} as never, undefined, {} as never)
     expect(act.startPending).toHaveBeenCalledOnce()
     expect(act.pauseAll).toHaveBeenCalledOnce()
+  })
+})
+
+describe('crawlFraction', () => {
+  it('reaches 1 when the rest failed or was skipped', () => {
+    const stats = {
+      totalUrls: 10, downloadedUrls: 6, filesDownloaded: 6, failedUrls: 1, skippedUrls: 3, totalBytes: 1, byType: {}
+    }
+    expect(crawlFraction(stats)).toBe(1)
+    expect(crawlFraction({ ...stats, skippedUrls: 1 })).toBeCloseTo(0.75)
+    expect(crawlFraction(undefined)).toBe(0)
   })
 })

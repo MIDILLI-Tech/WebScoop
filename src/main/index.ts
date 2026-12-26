@@ -12,7 +12,7 @@ import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
 import { registerScheduleHandlers } from './ipc/schedule-handlers'
 import { mainT } from './i18n'
-import { buildTrayMenuTemplate, getTrayTooltip, type TrayState } from './tray'
+import { buildTrayMenuTemplate, crawlFraction, getTrayTooltip, type TrayState } from './tray'
 
 // Isolated profile for automated UI checks and screenshots.
 if (process.env.WEBSCOOP_USER_DATA_DIR) {
@@ -151,13 +151,11 @@ function getTrayState(): TrayState {
 
   for (const project of stateManager?.getAllProjects() ?? []) {
     if (activeIds.has(project.id) || project.status !== 'paused') continue
-    const total = project.stats?.totalUrls || 0
-    const done = project.stats?.downloadedUrls || 0
     projects.push({
       id: project.id,
       name: project.name || project.url || project.id,
       paused: true,
-      percent: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+      percent: Math.round(crawlFraction(project.stats) * 100)
     })
   }
 

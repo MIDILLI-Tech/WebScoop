@@ -7,6 +7,7 @@ import { freeOutputDir } from '../../core/output-dir'
 import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject, CrawlStats } from '../../core/types'
 import { mainT } from '../i18n'
+import { crawlFraction } from '../tray'
 
 export interface CrawlHandlerCallbacks {
   /** Immediate refresh for start/pause/resume/cancel/completion. */
@@ -42,13 +43,7 @@ export function registerCrawlHandlers(
   function updateTaskbarProgress(stats: CrawlStats): void {
     const win = getMainWindow()
     if (!win) return
-    const done = stats.filesDownloaded
-    const remaining = Math.max(
-      0,
-      stats.totalUrls - stats.downloadedUrls - stats.failedUrls - stats.skippedUrls
-    )
-    const total = done + remaining
-    win.setProgressBar(total > 0 ? done / total : -1)
+    win.setProgressBar(crawlFraction(stats) || -1)
   }
 
   /** App icon for notifications in both dev (app path) and packaged (asar unpack) builds. */
@@ -317,10 +312,7 @@ export function registerCrawlHandlers(
 
   function getActiveStates(): Array<{ projectId: string; paused: boolean; percent: number }> {
     return Array.from(activeCrawlers.entries()).map(([projectId, crawler]) => {
-      const stats = crawler.getStats()
-      const total = stats.totalUrls || 0
-      const done = stats.downloadedUrls || 0
-      const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
+      const percent = Math.round(crawlFraction(crawler.getStats()) * 100)
       return { projectId, paused: crawler.isPaused(), percent }
     })
   }

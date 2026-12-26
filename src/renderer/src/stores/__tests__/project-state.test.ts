@@ -59,6 +59,19 @@ describe('restoreLastRun', () => {
   })
 })
 
+describe('crawls started by the main process', () => {
+  it('count the time since the run began', () => {
+    vi.useFakeTimers()
+    const store = useDownloadStore()
+    const running = { ...stats, startTime: new Date(Date.now() - 60_000).toISOString() }
+    store.handleCrawlEvent('p', { type: 'stats-update', data: running })
+    vi.advanceTimersByTime(5000)
+    expect(store.getElapsed('p')).toBe(65)
+    store.handleCrawlEvent('p', { type: 'crawl-complete', data: running })
+    vi.useRealTimers()
+  })
+})
+
 describe('startNewProject', () => {
   it('keeps the reason when the download cannot start', async () => {
     api.startCrawl.mockRejectedValue(new Error("Error invoking remote method 'crawl:start': Error: disk full"))

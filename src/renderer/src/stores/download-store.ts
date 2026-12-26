@@ -135,6 +135,12 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  /** Seconds since the run began, also when the main process started it. */
+  function _elapsedSince(stats: CrawlStats | undefined): number {
+    const started = Date.parse(stats?.startTime ?? '')
+    return Number.isNaN(started) ? 0 : Math.max(0, Math.round((Date.now() - started) / 1000))
+  }
+
   function getElapsed(projectId: string): number {
     return elapsedMap.value[projectId] ?? 0
   }
@@ -179,6 +185,7 @@ export const useDownloadStore = defineStore('download', () => {
         }
         if (item.stats) statsMap.value[projectId] = item.stats
         if (item.outputDir) outputDirMap.value[projectId] = item.outputDir
+        elapsedMap.value[projectId] = _elapsedSince(item.stats)
         if (item.paused) {
           pausedProjects.value.add(projectId)
         } else {
@@ -235,8 +242,12 @@ export const useDownloadStore = defineStore('download', () => {
         break
       case 'stats-update':
         statsMap.value[projectId] = event.data as CrawlStats
-        // Do not override a user pause with in-flight stats updates.
-        if (!pausedProjects.value.has(projectId)) {
+        // Do not override a user pause or stop with in-flight stats updates.
+        if (event.cancelled || pausedProjects.value.has(projectId)) break
+        if (!runningProjects.value.has(projectId)) {
+          // Started by the main process, for example from the tray menu.
+          elapsedMap.value[projectId] = _elapsedSince(event.data)
+          _startElapsedTimer(projectId)
           runningProjects.value.add(projectId)
         }
         stoppedProjects.value.delete(projectId)
