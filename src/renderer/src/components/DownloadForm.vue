@@ -704,7 +704,7 @@ async function openLoginWindow(): Promise<void> {
       form.value.config.auth.cookies = cookies
     }
   } catch (err) {
-    console.error('Login window failed:', err)
+    downloadStore.reportError(err)
   }
 }
 

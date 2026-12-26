@@ -25,7 +25,12 @@ export async function captureAuthCookies(loginUrl: string): Promise<string> {
     })
 
     // Load the login URL
-    authWindow.loadURL(loginUrl).catch(reject)
+    authWindow.loadURL(loginUrl).catch((err) => {
+      // Login pages often redirect before they finish loading; that is no error
+      if (err?.code === 'ERR_ABORTED') return
+      reject(err)
+      if (!authWindow.isDestroyed()) authWindow.destroy()
+    })
 
     // Add a toolbar with "I'm done logging in" button via preload
     authWindow.webContents.on('did-finish-load', () => {
