@@ -265,6 +265,7 @@
     "proxyEnable": "启用代理",
     "proxyHost": "代理主机",
     "proxyPort": "代理端口",
+    "proxyIncomplete": "代理已启用，但主机或端口缺失或无效。请检查代理设置。",
     "proxyUsername": "代理用户名",
     "proxyPassword": "代理密码",
     "notifications": "显示通知",

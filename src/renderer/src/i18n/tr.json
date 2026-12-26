@@ -265,6 +265,7 @@
     "proxyEnable": "Proxy'yi Etkinleştir",
     "proxyHost": "Proxy Sunucusu",
     "proxyPort": "Proxy Portu",
+    "proxyIncomplete": "Proxy açık ama sunucusu veya portu eksik ya da geçersiz. Proxy ayarlarını kontrol edin.",
     "proxyUsername": "Proxy Kullanıcı Adı",
     "proxyPassword": "Proxy Şifresi",
     "notifications": "Bildirimleri Göster",

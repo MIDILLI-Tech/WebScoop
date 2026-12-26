@@ -265,6 +265,7 @@
     "proxyEnable": "Ativar proxy",
     "proxyHost": "Host do proxy",
     "proxyPort": "Porta do proxy",
+    "proxyIncomplete": "O proxy está ativado, mas o host ou a porta está ausente ou é inválido. Verifique as configurações do proxy.",
     "proxyUsername": "Usuário do proxy",
     "proxyPassword": "Senha do proxy",
     "notifications": "Mostrar notificações",

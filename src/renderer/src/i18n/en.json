@@ -265,6 +265,7 @@
     "proxyEnable": "Enable Proxy",
     "proxyHost": "Proxy Host",
     "proxyPort": "Proxy Port",
+    "proxyIncomplete": "The proxy is enabled, but its host or port is missing or invalid. Check the proxy settings.",
     "proxyUsername": "Proxy Username",
     "proxyPassword": "Proxy Password",
     "notifications": "Show Notifications",

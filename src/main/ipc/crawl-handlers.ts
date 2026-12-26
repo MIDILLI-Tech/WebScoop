@@ -7,6 +7,7 @@ import { freeOutputDir } from '../../core/output-dir'
 import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject } from '../../core/types'
 import { mainT } from '../i18n'
+import { proxyFromSettings } from '../proxy'
 import { crawlFraction, taskbarProgress } from '../tray'
 
 export interface CrawlHandlerCallbacks {
@@ -145,14 +146,17 @@ export function registerCrawlHandlers(
       config.chromiumPath = appSettings.chromiumPath
     }
     config.chromiumNoSandbox = appSettings.chromiumNoSandbox === true
-    if (appSettings.proxyEnabled && appSettings.proxyHost) {
-      config.proxy = {
-        host: appSettings.proxyHost,
-        port: appSettings.proxyPort,
-        username: appSettings.proxyUsername || undefined,
-        password: appSettings.proxyPassword || undefined,
-        protocol: 'http'
+    if (appSettings.proxyEnabled) {
+      const proxy = proxyFromSettings(appSettings)
+      if (!proxy) {
+        // Downloading without it would show the user's own address to the site.
+        const message = mainT(appSettings.language, 'settings.proxyIncomplete')
+        const entry = { level: 'error' as const, message, timestamp: new Date().toISOString() }
+        stateManager.addLog(projectId, entry)
+        getMainWindow()?.webContents.send('crawl:log', projectId, entry)
+        throw new Error(message)
       }
+      config.proxy = proxy
     }
     project = { ...project, config }
 
