@@ -21,6 +21,8 @@ export interface CrawlHandlerApi {
   getActiveStates: () => Array<{ projectId: string; paused: boolean; percent: number }>
   /** Cancel a running crawl and wait until it wrote its last file. */
   stopCrawl: (projectId: string) => Promise<void>
+  /** Stop every running crawl and wait for it. Paused ones keep their status for the next start. */
+  stopRunning: () => Promise<void>
   getPendingCount: () => number
   startPending: () => Promise<number>
   pauseAll: () => number
@@ -153,20 +155,19 @@ export function registerCrawlHandlers(
     notifyStateChange()
 
     // Forward events to renderer (logs are also persisted for the Log tab)
-    const mainWindow = getMainWindow()
     crawler.on('crawl-event', (event) => {
       const cancelled = crawler.isCancelled()
-      mainWindow?.webContents.send('crawl:event', projectId, { ...event, cancelled })
+      getMainWindow()?.webContents.send('crawl:event', projectId, { ...event, cancelled })
       if (event.type === 'stats-update') {
         updateTaskbarProgress(event.data as CrawlStats)
         callbacks.onProgress?.()
       } else if (event.type === 'crawl-complete') {
-        mainWindow?.setProgressBar(-1)
+        getMainWindow()?.setProgressBar(-1)
         // Publish the WARC outcome before the completion event so the renderer
         // shows the archive path in the completion notice.
         const warc = crawler.getWarcResult()
         if (warc) {
-          mainWindow?.webContents.send('crawl:event', projectId, {
+          getMainWindow()?.webContents.send('crawl:event', projectId, {
             type: 'warc-export',
             data: warc,
             timestamp: new Date().toISOString()
@@ -175,7 +176,7 @@ export function registerCrawlHandlers(
         if (!cancelled) notifyComplete(projectId, warc)
         notifyStateChange()
       } else if (event.type === 'crawl-error') {
-        mainWindow?.setProgressBar(-1)
+        getMainWindow()?.setProgressBar(-1)
         notifyStateChange()
       } else if (event.type === 'crawl-paused' || event.type === 'crawl-resumed') {
         notifyStateChange()
@@ -183,7 +184,7 @@ export function registerCrawlHandlers(
     })
     crawler.on('log', (entry) => {
       stateManager.addLog(projectId, entry)
-      mainWindow?.webContents.send('crawl:log', projectId, entry)
+      getMainWindow()?.webContents.send('crawl:log', projectId, entry)
     })
 
     // Start crawling (async, don't await)
@@ -300,6 +301,11 @@ export function registerCrawlHandlers(
     await activeRuns.get(projectId)?.catch(() => {})
   }
 
+  async function stopRunning(): Promise<void> {
+    const running = getActiveStates().filter((state) => !state.paused)
+    await Promise.all(running.map((state) => stopCrawl(state.projectId)))
+  }
+
   function getActiveStates(): Array<{ projectId: string; paused: boolean; percent: number }> {
     return Array.from(activeCrawlers.entries()).map(([projectId, crawler]) => {
       const stats = crawler.getStats()
@@ -361,6 +367,7 @@ export function registerCrawlHandlers(
     launchCrawl,
     getActiveStates,
     stopCrawl,
+    stopRunning,
     getPendingCount: () => getPendingProjects().length,
     startPending,
     pauseAll

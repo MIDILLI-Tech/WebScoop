@@ -1,6 +1,27 @@
 import { URL } from 'node:url'
 import { posix } from 'node:path'
 
+type UrlLookup = (url: string) => string | null
+/** `fromPath` is the local file that relative links are resolved against. */
+type LocalLinkCheck = (rawUrl: string, fromPath: string) => boolean
+
+interface RewriteContext {
+  /** URL that links resolve against. */
+  baseUrl: string
+  /** Local file that rewritten links are relative to; null when not saved. */
+  fromPath: string | null
+  urlToLocalPath: UrlLookup
+  isLocalLink?: LocalLinkCheck
+}
+
+function createContext(
+  baseUrl: string,
+  urlToLocalPath: UrlLookup,
+  isLocalLink?: LocalLinkCheck
+): RewriteContext {
+  return { baseUrl, fromPath: urlToLocalPath(baseUrl), urlToLocalPath, isLocalLink }
+}
+
 /**
  * Rewrites all URLs in HTML content from absolute to relative local paths.
  * This is the key to making downloaded sites work offline.
@@ -10,39 +31,139 @@ import { posix } from 'node:path'
 export function rewriteHtml(
   html: string,
   pageUrl: string,
-  urlToLocalPath: (url: string) => string | null,
-  isLocalLink?: (rawUrl: string) => boolean
+  urlToLocalPath: UrlLookup,
+  isLocalLink?: LocalLinkCheck
 ): string {
+  let context = createContext(pageUrl, urlToLocalPath, isLocalLink)
   let result = html
 
-  // Rewrite tag attributes: href, src, srcset, poster, data, action, content
-  const attrPattern = /((?:href|src|poster|data|action)\s*=\s*)(['"])([^'"]*?)\2/gi
-  result = result.replace(attrPattern, (full, prefix, quote, value) => {
-    const rewritten = rewriteUrl(value.trim(), pageUrl, urlToLocalPath, isLocalLink)
-    return `${prefix}${quote}${rewritten}${quote}`
-  })
+  const base = context.fromPath
+    ? resolveLocalBase(html, pageUrl, context.fromPath, urlToLocalPath, !!isLocalLink)
+    : null
+  if (base) {
+    context = { ...context, baseUrl: base.url, fromPath: base.localPath }
+  }
+
+  // Rewrite tag attributes: href, src, poster, data, action, background.
+  // The <base> tag itself is replaced last.
+  const attrPattern = /((?:href|src|poster|data|action|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+  result = result.replace(attrPattern, (_full, prefix, double, single) =>
+    prefix + rewriteAttribute(double, single, (value) => rewriteUrl(value.trim(), context))
+  )
 
   // Rewrite srcset
-  const srcsetPattern = /(srcset\s*=\s*)(['"])([^'"]*?)\2/gi
-  result = result.replace(srcsetPattern, (full, prefix, quote, value) => {
-    const rewritten = rewriteSrcset(value, pageUrl, urlToLocalPath, isLocalLink)
-    return `${prefix}${quote}${rewritten}${quote}`
-  })
+  const srcsetPattern = /(srcset\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+  result = result.replace(srcsetPattern, (_full, prefix, double, single) =>
+    prefix + rewriteAttribute(double, single, (value) => rewriteSrcset(value, context))
+  )
 
-  // Rewrite url() in inline styles
-  result = rewriteCssUrls(result, pageUrl, urlToLocalPath, isLocalLink)
+  // Rewrite @import "file.css" in <style> blocks, then url() everywhere
+  result = result.replace(
+    /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi,
+    (_full, open, css, close) => open + rewriteCssImports(css, context) + close
+  )
+  result = rewriteCssUrls(result, context)
 
   // Rewrite meta content with image URLs
   const metaPattern = /(<meta[^>]+content\s*=\s*['"])([^'"]+)(['"][^>]*>)/gi
   result = result.replace(metaPattern, (full, prefix, content, suffix) => {
     if (/^https?:\/\//i.test(content)) {
-      const rewritten = rewriteUrl(content, pageUrl, urlToLocalPath, isLocalLink)
-      return `${prefix}${rewritten}${suffix}`
+      const value = decodeAttribute(content)
+      const rewritten = rewriteUrl(value, context)
+      return rewritten === value ? full : `${prefix}${encodeAttribute(rewritten)}${suffix}`
     }
     return full
   })
 
+  if (base) {
+    result = result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
+  }
   return result
+}
+
+const BASE_TAG = /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
+
+/** Value of the page's <base href>; empty when it has none. */
+export function getBaseHref(html: string): string {
+  const match = BASE_TAG.exec(html)
+  return match ? decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '').trim() : ''
+}
+
+export interface LocalBase {
+  /** URL that relative links of the page resolve against. */
+  url: string
+  /** Local file (saved or not) in the folder that stands for that URL. */
+  localPath: string
+  /** Value for the saved page's <base href>. */
+  href: string
+}
+
+/**
+ * Local counterpart of a page's <base href>. The tag is kept because scripts
+ * load files relative to it, so every rewritten link must be relative to its
+ * folder instead of the page's own folder.
+ */
+export function resolveLocalBase(
+  html: string,
+  pageUrl: string,
+  pageLocalPath: string,
+  urlToLocalPath: UrlLookup,
+  alreadyLocal = false
+): LocalBase | null {
+  const raw = getBaseHref(html)
+  if (!raw) return null
+  const pagePath = pageLocalPath.replace(/\\/g, '/')
+
+  try {
+    if (alreadyLocal && raw.startsWith('.')) {
+      let localPath = posix.join(posix.dirname(pagePath), safeDecode(raw))
+      if (localPath.endsWith('/')) localPath += 'index.html'
+      const urlPath = localPath.split('/').slice(1, -1).map((part) => `${encodeURIComponent(part)}/`)
+      return { url: new URL(`/${urlPath.join('')}`, pageUrl).toString(), localPath, href: raw }
+    }
+
+    const url = new URL(raw, pageUrl)
+    if (!/^https?:$/.test(url.protocol)) return null
+    const folderUrl = new URL('.', url).toString()
+    const saved = urlToLocalPath(folderUrl)
+    const localPath = saved ?? urlToFilePath(folderUrl)
+    const href = computeRelativePath(pagePath, localPath)
+    return {
+      url: url.toString(),
+      localPath,
+      href: saved ? href : href.slice(0, href.lastIndexOf('/') + 1)
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Apply `rewrite` to a quoted attribute value; unchanged values stay as they are. */
+function rewriteAttribute(
+  double: string | undefined,
+  single: string | undefined,
+  rewrite: (value: string) => string
+): string {
+  const quote = double !== undefined ? '"' : "'"
+  const raw = double ?? single ?? ''
+  const value = decodeAttribute(raw)
+  const rewritten = rewrite(value)
+  return quote + (rewritten === value ? raw : encodeAttribute(rewritten)) + quote
+}
+
+const NAMED_ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
+
+/** Attribute values are HTML-escaped (?a=1&amp;b=2) but URLs are not. */
+function decodeAttribute(value: string): string {
+  return value.replace(/&(?:(amp|quot|apos|lt|gt)|#(\d{1,6})|#x([\da-f]{1,5}));/gi, (_full, name, dec, hex) =>
+    name
+      ? NAMED_ENTITIES[name.toLowerCase()]
+      : String.fromCodePoint(dec ? parseInt(dec, 10) : parseInt(hex, 16))
+  )
+}
+
+function encodeAttribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 }
 
 /**
@@ -51,36 +172,29 @@ export function rewriteHtml(
 export function rewriteCss(
   css: string,
   cssUrl: string,
-  urlToLocalPath: (url: string) => string | null,
-  isLocalLink?: (rawUrl: string) => boolean
+  urlToLocalPath: UrlLookup,
+  isLocalLink?: LocalLinkCheck
 ): string {
-  // Rewrite @import url() and @import ""
-  let result = css.replace(
-    /@import\s+(?:url\(\s*['"]?([^'")\s]+)['"]?\s*\)|['"]([^'"]+)['"])/gi,
-    (full, urlVal, strVal) => {
-      const raw = urlVal || strVal
-      const rewritten = rewriteUrl(raw, cssUrl, urlToLocalPath, isLocalLink)
-      return `@import url("${rewritten}")`
-    }
-  )
-
-  // Rewrite url() in property values
-  result = rewriteCssUrls(result, cssUrl, urlToLocalPath, isLocalLink)
-
-  return result
+  const context = createContext(cssUrl, urlToLocalPath, isLocalLink)
+  return rewriteCssUrls(rewriteCssImports(css, context), context)
 }
 
-function rewriteCssUrls(
-  content: string,
-  baseUrl: string,
-  urlToLocalPath: (url: string) => string | null,
-  isLocalLink?: (rawUrl: string) => boolean
-): string {
+/** Rewrites `@import "file.css"`; the url() form is covered by rewriteCssUrls. */
+function rewriteCssImports(css: string, context: RewriteContext): string {
+  return css.replace(
+    /(@import\s+)(['"])([^'"]+)\2/gi,
+    (_full, prefix, quote, value) => `${prefix}${quote}${rewriteUrl(value.trim(), context)}${quote}`
+  )
+}
+
+function rewriteCssUrls(content: string, context: RewriteContext): string {
+  // Quotes inside style="..." attributes are written as &quot;
   return content.replace(
-    /url\(\s*(['"]?)([^'")\s]+)\1\s*\)/gi,
+    /url\(\s*(&quot;|&#39;|['"]?)([^'")\s]+?)\1\s*\)/gi,
     (full, quote, rawUrl) => {
-      const rewritten = rewriteUrl(rawUrl.trim(), baseUrl, urlToLocalPath, isLocalLink)
-      return `url(${quote}${rewritten}${quote})`
+      const value = decodeAttribute(rawUrl)
+      const rewritten = rewriteUrl(value, context)
+      return rewritten === value ? full : `url(${quote}${rewritten}${quote})`
     }
   )
 }
@@ -90,50 +204,44 @@ const SRCSET_BOUNDARY = new RegExp(
   `,(?=\\s*(?:\\S+\\s+)?${SRCSET_DESCRIPTOR}\\s*(?:,|$))`
 )
 
-function rewriteSrcset(
-  srcset: string,
-  baseUrl: string,
-  urlToLocalPath: (url: string) => string | null,
-  isLocalLink?: (rawUrl: string) => boolean
-): string {
+function rewriteSrcset(srcset: string, context: RewriteContext): string {
   return srcset
     .split(SRCSET_BOUNDARY)
     .map((entry) => {
       const parts = entry.trim().split(/\s+/)
       if (parts.length === 0 || !parts[0]) return entry
-      parts[0] = rewriteUrl(parts[0], baseUrl, urlToLocalPath, isLocalLink)
+      parts[0] = rewriteUrl(parts[0], context)
       return parts.join(' ')
     })
     .join(', ')
 }
 
-function rewriteUrl(
-  rawUrl: string,
-  baseUrl: string,
-  urlToLocalPath: (url: string) => string | null,
-  isLocalLink?: (rawUrl: string) => boolean
-): string {
+function rewriteUrl(rawUrl: string, context: RewriteContext): string {
+  const { baseUrl, fromPath, urlToLocalPath, isLocalLink } = context
   if (!rawUrl) return rawUrl
   if (rawUrl.startsWith('data:') || rawUrl.startsWith('javascript:') || rawUrl.startsWith('mailto:')) {
     return rawUrl
   }
   if (rawUrl.startsWith('#')) return rawUrl
-  if (isLocalLink?.(rawUrl)) return rawUrl
+  if (fromPath && isLocalLink?.(rawUrl, fromPath)) return rawUrl
 
   try {
-    const absoluteUrl = new URL(rawUrl, baseUrl).toString()
-    const localPath = urlToLocalPath(absoluteUrl)
-    if (!localPath) return anchorUnsavedLink(rawUrl, absoluteUrl, urlToLocalPath(baseUrl))
+    const target = new URL(rawUrl, baseUrl)
+    const hash = target.hash.replace(/['()]/g, encodeLinkChar)
+    const absoluteUrl = target.toString()
+    target.hash = ''
+    const localPath = urlToLocalPath(target.toString())
+    if (!localPath) return anchorUnsavedLink(rawUrl, absoluteUrl, fromPath)
 
-    // Calculate relative path from the page's local path to the target's local path
-    const pageLocalPath = urlToLocalPath(baseUrl)
-    if (!pageLocalPath) return localPath
-
-    return computeRelativePath(pageLocalPath, localPath)
+    // Keep #section: it selects a heading, or an icon inside an SVG sprite
+    return (fromPath ? computeRelativePath(fromPath, localPath) : localPath) + hash
   } catch {
     return rawUrl
   }
 }
+
+const encodeLinkChar = (char: string): string =>
+  `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
 
 /**
  * A page such as /docs/intro is saved one folder deeper (docs/intro/index.html),
@@ -154,15 +262,16 @@ function anchorUnsavedLink(
 }
 
 /**
- * Compute relative path from `from` file to `to` file.
+ * Compute the relative link from `from` file to `to` file.
  * Both paths should be relative to the output root (using / separators).
  */
 export function computeRelativePath(from: string, to: string): string {
   const fromDir = posix.dirname(from.replace(/\\/g, '/'))
   const toNorm = to.replace(/\\/g, '/')
   let relative = posix.relative(fromDir, toNorm)
-  if (!relative.startsWith('.')) relative = './' + relative
-  return relative
+  if (!/^\.\.?\//.test(relative)) relative = './' + relative
+  // Characters that a link or an unquoted CSS url() would not read as a file name
+  return relative.replace(/[%#?\s"'()]/g, encodeLinkChar)
 }
 
 /**

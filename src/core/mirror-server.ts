@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { findProjectIndexFile } from './project-index'
-import { urlToFilePath } from './url-rewriter'
+import { getBaseHref, urlToFilePath } from './url-rewriter'
 
 /**
  * Local HTTP server for an offline mirror.
@@ -246,7 +246,9 @@ async function streamFile(
  * Only the served copy changes; files on disk keep links that work on file://.
  */
 export function toRootRelativeLinks(html: string, urlPath: string): string {
-  const base = new URL(urlPath, 'http://localhost')
+  const page = new URL(urlPath, 'http://localhost')
+  const baseHref = getBaseHref(html)
+  const base = baseHref && URL.canParse(baseHref, page) ? new URL(baseHref, page) : page
   const resolveLink = (link: string): string => {
     if (!/^\.\.?\//.test(link)) return link
     try {
@@ -256,7 +258,11 @@ export function toRootRelativeLinks(html: string, urlPath: string): string {
       return link
     }
   }
+  // <base> itself is relative to the page, all other links to <base>
   return html
+    .replace(/(<base\b[^>]*?\shref\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/i, (_full, prefix, quote) =>
+      `${prefix}${quote}${base.pathname}${quote}`
+    )
     .replace(
       /(\s(?:href|src|poster|action)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi,
       (_full, prefix, quote, link) => `${prefix}${quote}${resolveLink(link)}${quote}`

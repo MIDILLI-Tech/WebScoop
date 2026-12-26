@@ -8,8 +8,8 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   const urls: DiscoveredUrl[] = []
   const base = resolveBaseUrl($, baseUrl)
 
-  // <a href>
-  $('a[href]').each((_, el) => {
+  // <a href> and image map areas
+  $('a[href], area[href]').each((_, el) => {
     const href = $(el).attr('href')
     if (href) push(urls, href, 'html', base, 'href')
   })
@@ -77,8 +77,30 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
     if (src) push(urls, src, 'media', base, 'src')
   })
 
-  // <iframe src>
-  $('iframe[src]').each((_, el) => {
+  // Subtitles
+  $('track[src]').each((_, el) => {
+    const src = $(el).attr('src')
+    if (src) push(urls, src, 'other', base, 'src')
+  })
+
+  // Image buttons and old-style page backgrounds
+  $('input[type="image" i][src]').each((_, el) => {
+    const src = $(el).attr('src')
+    if (src) push(urls, src, 'image', base, 'src')
+  })
+  $('[background]').each((_, el) => {
+    const background = $(el).attr('background')
+    if (background) push(urls, background, 'image', base, 'background')
+  })
+
+  // Icon sprites and pictures used by inline SVG
+  $('svg use, svg image').each((_, el) => {
+    const href = $(el).attr('href') || $(el).attr('xlink:href')
+    if (href) push(urls, href, 'image', base, 'href')
+  })
+
+  // <iframe src> and <frame src>
+  $('iframe[src], frame[src]').each((_, el) => {
     const src = $(el).attr('src')
     if (src) push(urls, src, 'html', base, 'src')
   })
@@ -124,6 +146,9 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
       const matches = css.matchAll(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi)
       for (const m of matches) {
         push(urls, m[1], 'image', base, 'style')
+      }
+      for (const m of css.matchAll(/@import\s+(['"])([^'"]+)\1/gi)) {
+        push(urls, m[2], 'css', base, 'style')
       }
     }
   })

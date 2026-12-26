@@ -26,7 +26,13 @@ import { parseHtml } from './parser/html-parser'
 import { parseCss } from './parser/css-parser'
 import { parseJs } from './parser/js-parser'
 import { parseSvg } from './parser/svg-parser'
-import { urlToFilePath, urlToApiFilePath, rewriteHtml, rewriteCss } from './url-rewriter'
+import {
+  urlToFilePath,
+  urlToApiFilePath,
+  resolveLocalBase,
+  rewriteHtml,
+  rewriteCss
+} from './url-rewriter'
 import { normalizeDecodedHtml, normalizeTextEncoding } from './text-encoding'
 import {
   WarcWriter,
@@ -230,6 +236,9 @@ export class Crawler extends EventEmitter {
       })
       this.stateManager.addUrl(this.project.id, this.project.url, null, 0)
     }
+    // Links found later are added on top; without the initial ones a resumed
+    // crawl would show 100% from its first file on.
+    this.stats.totalUrls = this.queue.size
 
     // Auth cookies
     if (this.config.auth?.cookies) {
@@ -1027,10 +1036,11 @@ export class Crawler extends EventEmitter {
         // again, and their module scripts are already inlined.
         const linksOnly = this.alreadyRewritten.has(url) && this.storage.isRestored(url)
         const isLocalLink = linksOnly
-          ? (raw: string): boolean => {
+          ? (raw: string, fromPath: string): boolean => {
               if (!raw.startsWith('.')) return false
-              const target = posix.join(posix.dirname(localPath.replace(/\\/g, '/')), raw)
-              return knownLocalPaths.has(target) || knownLocalPaths.has(target.split(/[?#]/)[0])
+              const target = posix.join(posix.dirname(fromPath.replace(/\\/g, '/')), raw)
+              const file = target.split(/[?#]/)[0]
+              return [target, file, safeDecode(file)].some((path) => knownLocalPaths.has(path))
             }
           : undefined
 
@@ -1042,9 +1052,11 @@ export class Crawler extends EventEmitter {
           : rewriteCss(content, baseUrl, pageLookup, isLocalLink)
 
         if (isHtml && !linksOnly) {
+          const scriptBase =
+            resolveLocalBase(content, baseUrl, localPath, pageLookup)?.localPath ?? localPath
           const inlined = inlineHtmlModuleScripts(rewritten, {
             pageUrl: baseUrl,
-            resolveScriptSrc: (src) => resolveScriptSrc(localPath, src),
+            resolveScriptSrc: (src) => resolveScriptSrc(scriptBase, src),
             loadModule,
             moduleUrlExpression: (moduleUrl) => moduleUrlExpression(localPath, moduleUrl),
             moduleHostUrlExpression: (moduleUrl) => moduleHostUrlExpression(localPath, moduleUrl),
@@ -1369,6 +1381,14 @@ export function shouldRenderResource(type: ResourceType, url: string): boolean {
 export function vitePressFullChunkUrl(url: string): string | null {
   const match = /^([^?#]+\.md\.[\w-]+)\.lean\.js$/.exec(url)
   return match ? `${match[1]}.js` : null
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
 }
 
 function errorMessage(err: unknown): string {

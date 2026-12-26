@@ -112,6 +112,10 @@ function createWindow(): void {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
   // Minimize to tray — uses the in-memory settings cache (kept live by the
   // settings:update IPC handler), not a fresh DB read.
   mainWindow.on('close', (event) => {
@@ -467,7 +471,14 @@ function ensureWindowsAppIdentity(): void {
   }
 }
 
+// A second start (for example while WebScoop sits in the tray) would reset the
+// running downloads in the shared database, so it only shows the first window.
+const isFirstInstance = app.requestSingleInstanceLock()
+if (!isFirstInstance) app.quit()
+app.on('second-instance', () => showMainWindow())
+
 app.whenReady().then(() => {
+  if (!isFirstInstance) return
   ensureWindowsAppIdentity()
 
   app.on('browser-window-created', (_, window) => {
@@ -561,9 +572,23 @@ app.on('before-quit', () => {
 })
 
 app.on('window-all-closed', () => {
-  scheduler.stopAll()
-  stateManager.close()
-  if (process.platform !== 'darwin') {
+  // macOS keeps the app running, so schedules and the database stay in use.
+  if (process.platform !== 'darwin') app.quit()
+})
+
+// Let running downloads save their state before the database closes.
+let crawlsStopped = false
+app.on('will-quit', (event) => {
+  if (crawlsStopped || !crawlApi?.getActiveStates().some((state) => !state.paused)) return
+  event.preventDefault()
+  const timeout = new Promise((resolve) => setTimeout(resolve, 3000))
+  Promise.race([crawlApi.stopRunning(), timeout]).finally(() => {
+    crawlsStopped = true
     app.quit()
-  }
+  })
+})
+
+app.on('quit', () => {
+  scheduler?.stopAll()
+  stateManager?.close()
 })
