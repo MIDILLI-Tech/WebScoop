@@ -73,7 +73,7 @@ describe('normalizeTextEncoding', () => {
     expect(result).not.toContain('windows-1252')
   })
 
-  it('leaves non-HTML/CSS text bytes untouched', () => {
+  it('converts scripts whose header names another charset', () => {
     const input = Buffer.from('var label = "Grüße";', 'latin1')
 
     const result = normalizeTextEncoding(
@@ -82,7 +82,8 @@ describe('normalizeTextEncoding', () => {
       'text/javascript'
     )
 
-    expect(result.equals(input)).toBe(true)
+    expect(result.toString('utf-8')).toBe('var label = "Grüße";')
+    expect(normalizeTextEncoding(input, 'text/plain; charset=windows-1252', 'text/plain')).toBe(input)
   })
 
   it('does not duplicate an existing UTF-8 content-type meta', () => {

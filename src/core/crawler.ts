@@ -597,7 +597,8 @@ export class Crawler extends EventEmitter {
       } else if (
         mimeType === 'text/html' ||
         mimeType === 'application/xhtml+xml' ||
-        mimeType === 'text/css'
+        mimeType === 'text/css' ||
+        /javascript|ecmascript/.test(mimeType)
       ) {
         buffer = normalizeTextEncoding(buffer, responseHeaders['content-type'] || '', mimeType)
         if (mimeType.includes('html')) htmlContent = buffer.toString('utf-8')

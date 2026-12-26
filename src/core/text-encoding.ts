@@ -25,6 +25,12 @@ export function normalizeTextEncoding(
     return Buffer.from(normalizeCssCharset(decodeCss(buffer, contentType)), 'utf-8')
   }
 
+  // Local files have no charset header, and the converted pages are UTF-8.
+  const encoding = labelToName(charsetFromContentType(contentType) ?? '')
+  if (/javascript|ecmascript/.test(mime) && encoding && encoding !== 'UTF-8') {
+    return Buffer.from(decodeWithWhatwgEncoding(buffer, encoding), 'utf-8')
+  }
+
   // Only HTML-like and CSS payloads are decoded and converted here. Other
   // text types (JS, JSON, SVG, XML) must keep their original bytes.
   return buffer
