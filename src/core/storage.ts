@@ -2,7 +2,7 @@ import { mkdir, writeFile, stat, rename, copyFile, unlink } from 'node:fs/promis
 import { dirname, join, extname, posix } from 'node:path'
 import { normalizeUrl } from './queue'
 
-const MIME_TO_EXT: Record<string, string> = {
+export const MIME_TO_EXT: Record<string, string> = {
   'text/html': '.html',
   'application/xhtml+xml': '.xhtml',
   'text/css': '.css',

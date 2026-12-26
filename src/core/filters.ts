@@ -1,6 +1,7 @@
 import type { FilterConfig, ResourceType } from './types'
 import { URL } from 'node:url'
 import { extname } from 'node:path'
+import { MIME_TO_EXT } from './storage'
 
 /** Common multi-label public suffixes for same-domain matching (PSL-lite). */
 const MULTI_LABEL_SUFFIXES = new Set([
@@ -218,7 +219,7 @@ export class FilterEngine {
     if (mime.startsWith('image/webp')) return ['.webp']
     if (mime.startsWith('image/svg')) return ['.svg']
     if (mime.startsWith('font/')) return ['.woff', '.woff2', '.ttf', '.otf']
-    return []
+    return MIME_TO_EXT[mime] ? [MIME_TO_EXT[mime]] : []
   }
 }
 
