@@ -233,6 +233,14 @@
             :title="t('project.openInBrowser')"
             @click="openIndexInBrowser"
           />
+          <v-btn
+            v-if="browserServerRunning"
+            icon="mdi-stop-circle-outline"
+            color="error"
+            variant="tonal"
+            :title="t('project.stopServer')"
+            @click="stopBrowserServer"
+          />
         </div>
 
         <!-- WARC archive location (when the export ran) -->
@@ -297,6 +305,7 @@ const props = defineProps<{
 
 const elapsed = computed(() => downloadStore.getElapsed(props.projectId))
 const indexFilePath = ref<string | null>(null)
+const browserServerRunning = ref(false)
 const warcInfo = computed(() => downloadStore.getWarcInfo(props.projectId))
 const actionError = ref('')
 const showActionError = computed({
@@ -394,6 +403,7 @@ const statusColor = computed(() => {
   if (downloadStore.isPaused(props.projectId)) return 'warning'
   if (downloadStore.isStopped(props.projectId)) return 'orange'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'primary'
+  if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'primary'
   return 'grey'
 })
 
@@ -402,6 +412,7 @@ const statusIcon = computed(() => {
   if (downloadStore.isPaused(props.projectId)) return 'mdi-pause-circle-outline'
   if (downloadStore.isStopped(props.projectId)) return 'mdi-stop-circle-outline'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'mdi-check-circle-outline'
+  if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'mdi-check-circle-outline'
   return 'mdi-clock-outline'
 })
 
@@ -410,6 +421,7 @@ const statusLabel = computed(() => {
   if (downloadStore.isPaused(props.projectId)) return t('progress.paused')
   if (downloadStore.isStopped(props.projectId)) return t('progress.stopped')
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return t('progress.done')
+  if (projectStore.getProjectById(props.projectId)?.status === 'completed') return t('progress.done')
   return t('progress.idle')
 })
 
@@ -497,6 +509,17 @@ async function openIndexInBrowser(): Promise<void> {
   try {
     actionError.value = ''
     await window.api.openProjectInBrowser(props.projectId)
+    browserServerRunning.value = true
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
+async function stopBrowserServer(): Promise<void> {
+  try {
+    actionError.value = ''
+    await window.api.closeProjectBrowser(props.projectId)
+    browserServerRunning.value = false
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -530,7 +553,12 @@ function copyWarc(): void {
 
 
 
-onMounted(refreshIndexFile)
+onMounted(() => {
+  refreshIndexFile()
+  window.api.isBrowserServerRunning(props.projectId).then((running) => {
+    browserServerRunning.value = running
+  }).catch(() => {})
+})
 
 watch(() => props.projectId, refreshIndexFile)
 watch(() => downloadStore.isRunning(props.projectId), (running) => {
