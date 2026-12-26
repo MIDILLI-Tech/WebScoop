@@ -1,5 +1,6 @@
 import puppeteer, { type Browser, type CookieData, type Page } from 'puppeteer-core'
 import { getAuthHeaders } from './downloader'
+import { startProxyRelay, type ProxyRelay } from './proxy-relay'
 import type { CrawlConfig } from './types'
 
 export interface CapturedApiResponse {
@@ -72,6 +73,7 @@ function hostOf(url: string): string {
 
 export class JsRenderer {
   private browser: Browser | null = null
+  private proxyRelay: ProxyRelay | null = null
   private chromiumPath = ''
   private cookieHeader = ''
   private userAgent = ''
@@ -81,8 +83,6 @@ export class JsRenderer {
   private authHost = ''
 
   async launch(config: CrawlConfig, siteUrl = ''): Promise<void> {
-    const args = buildBrowserArgs(config)
-
     // Carry the crawl's identity + auth session into the headless browser so
     // login-protected and SPA pages render as the real user sees them.
     this.userAgent = config.userAgent || ''
@@ -100,12 +100,14 @@ export class JsRenderer {
     }
 
     try {
+      const args = buildBrowserArgs({ ...config, proxy: await this.withProxyLogin(config.proxy) })
       this.browser = await puppeteer.launch({
         executablePath: this.chromiumPath,
         headless: true,
         args
       })
     } catch (err) {
+      await this.close()
       const message = err instanceof Error ? err.message : String(err)
       if (config.chromiumNoSandbox !== true && /sandbox|running as root|suid/i.test(message)) {
         throw new Error(
@@ -187,6 +189,9 @@ export class JsRenderer {
         waitUntil: 'networkidle0',
         timeout: 30_000
       })
+      if (response?.status() === 407) {
+        throw new Error('The proxy rejected the user name or password (HTTP 407)')
+      }
 
       // Extra wait for JS rendering
       if (waitTime > 0) {
@@ -216,6 +221,13 @@ export class JsRenderer {
     } finally {
       if (page) await page.close().catch(() => {})
     }
+  }
+
+  /** Proxy for the browser: a local relay when the real one needs a login. */
+  private async withProxyLogin(proxy: CrawlConfig['proxy']): Promise<CrawlConfig['proxy']> {
+    if (!proxy?.host || !proxy.username || proxy.protocol === 'socks5') return proxy
+    this.proxyRelay = await startProxyRelay(proxy)
+    return { host: '127.0.0.1', port: this.proxyRelay.port, protocol: 'http' }
   }
 
   /** Add the credentials for the project's host; a redirect must not carry them on. */
@@ -258,6 +270,8 @@ export class JsRenderer {
     const browser = this.browser
     this.browser = null
     await browser?.close().catch(() => {})
+    this.proxyRelay?.close()
+    this.proxyRelay = null
   }
 
   private async autoScroll(page: Page): Promise<void> {
