@@ -14,7 +14,7 @@ import type {
 } from './types'
 import { defaultStats } from './types'
 import { UrlQueue } from './queue'
-import { Downloader } from './downloader'
+import { Downloader, getAuthCookies, siteAddresses } from './downloader'
 import { FilterEngine, guessResourceType } from './filters'
 import { FileStorage, isOldPageFile } from './storage'
 import { StateManager } from './state-manager'
@@ -271,8 +271,9 @@ export class Crawler extends EventEmitter {
     this.stats.totalUrls = this.queue.size
 
     // Auth cookies
-    if (this.config.auth?.cookies) {
-      this.downloader.setCookies(this.project.url, this.config.auth.cookies)
+    const cookies = getAuthCookies(this.config)
+    if (cookies) {
+      for (const address of siteAddresses(this.project.url)) this.downloader.setCookies(address, cookies)
     }
 
     // Optional WARC export: alongside the normal offline mirror. Resumed and

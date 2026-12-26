@@ -55,6 +55,30 @@ const COOKIE_ATTRIBUTE_KEYS =
 /** Longest time a timer can wait; more would not wait at all. */
 const MAX_TIMER_MS = 2 ** 31 - 1
 
+const withoutWww = (host: string): string => host.toLowerCase().replace(/^www\./, '')
+
+/** example.com and www.example.com are one site; other subdomains are not. */
+export function isSameSiteHost(a: string, b: string): boolean {
+  return a !== '' && withoutWww(a) === withoutWww(b)
+}
+
+/** The address itself and the same one with or without "www.". */
+export function siteAddresses(url: string): string[] {
+  if (!URL.canParse(url)) return []
+  const { hostname } = new URL(url)
+  const other = hostname.startsWith('www.') ? hostname.slice(4) : `www.${hostname}`
+  const isName = hostname.includes('.') && !/^[\d.]+$/.test(hostname) && !hostname.startsWith('[')
+  if (!isName) return [url]
+  const variant = new URL(url)
+  variant.hostname = other
+  return [url, variant.toString()]
+}
+
+/** Cookies of the project's login; kept but not used while the login is "none". */
+export function getAuthCookies(config: Pick<CrawlConfig, 'auth'>): string {
+  return (config.auth?.type !== 'none' && config.auth?.cookies) || ''
+}
+
 /** Credential headers of the project; only for requests to its own host. */
 export function getAuthHeaders(config: Pick<CrawlConfig, 'auth'>): Record<string, string> {
   const auth = config.auth
@@ -378,7 +402,7 @@ export class Downloader extends EventEmitter {
       'Accept-Language': 'en-US,en;q=0.5',
       'Accept-Encoding': 'gzip, deflate, br',
       ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-      ...(parsed.hostname === this.originHost ? getAuthHeaders(this.config) : {}),
+      ...(isSameSiteHost(parsed.hostname, this.originHost) ? getAuthHeaders(this.config) : {}),
       ...extraHeaders
     }
 

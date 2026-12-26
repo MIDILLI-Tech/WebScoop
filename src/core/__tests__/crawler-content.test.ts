@@ -270,7 +270,7 @@ describe('JS rendering', () => {
     }
     const project = createProject({
       enableJsRendering: true, jsRenderWaitTime: 0, concurrency: 1, requestDelay: 1500,
-      auth: { type: 'none', cookies: '__Secure-a=1; plain=2' }
+      auth: { type: 'cookie', cookies: '__Secure-a=1; plain=2' }
     })
     const started = Date.now()
     await crawl(project)

@@ -1,5 +1,5 @@
 import puppeteer, { type Browser, type CookieData, type Page } from 'puppeteer-core'
-import { getAuthHeaders } from './downloader'
+import { getAuthCookies, getAuthHeaders, isSameSiteHost, siteAddresses } from './downloader'
 import { startProxyRelay, type ProxyRelay } from './proxy-relay'
 import type { CrawlConfig } from './types'
 
@@ -94,12 +94,15 @@ export class JsRenderer {
   /** Credential headers (lower-case names) and the only host they are sent to. */
   private authHeaders: Record<string, string> = {}
   private authHost = ''
+  /** Hosts that got the cookies; the site may have renewed them since. */
+  private sessions = new Map<string, Promise<void>>()
 
   async launch(config: CrawlConfig, siteUrl = ''): Promise<void> {
     // Carry the crawl's identity + auth session into the headless browser so
     // login-protected and SPA pages render as the real user sees them.
     this.userAgent = config.userAgent || ''
-    this.cookieHeader = config.auth?.cookies || ''
+    this.cookieHeader = getAuthCookies(config)
+    this.sessions.clear()
     this.captureAjax = config.captureAjax === true
     this.authHeaders = Object.fromEntries(
       Object.entries(getAuthHeaders(config)).map(([name, value]) => [name.toLowerCase(), value])
@@ -270,7 +273,7 @@ export class JsRenderer {
   ): { headers?: Record<string, string> } {
     const names = Object.keys(this.authHeaders)
     if (names.length === 0) return {}
-    if (hostOf(url) === this.authHost) return { headers: { ...headers, ...this.authHeaders } }
+    if (isSameSiteHost(hostOf(url), this.authHost)) return { headers: { ...headers, ...this.authHeaders } }
     const kept = Object.entries(headers).filter(
       ([name, value]) => this.authHeaders[name.toLowerCase()] !== value
     )
@@ -281,8 +284,19 @@ export class JsRenderer {
     if (this.userAgent) {
       await page.setUserAgent(this.userAgent).catch(() => {})
     }
+    if (!this.cookieHeader || !sendCookies) return
+    // The page may redirect to www. or back
+    await Promise.all(
+      siteAddresses(url).map((address) => {
+        const host = hostOf(address)
+        if (!this.sessions.has(host)) this.sessions.set(host, this.setCookies(page, address))
+        return this.sessions.get(host)
+      })
+    )
+  }
+
+  private async setCookies(page: Page, url: string): Promise<void> {
     const hostname = hostOf(url)
-    if (!this.cookieHeader || !sendCookies || !hostname) return
 
     // Accepts browser-style pairs ("sid=x; theme=dark") and raw Set-Cookie
     // lines; attribute fragments are skipped.

@@ -579,7 +579,7 @@ const tabs = computed(() => {
     { value: 'general', icon: 'mdi-tune', label: t('form.general'), active: false },
     { value: 'filters', icon: 'mdi-filter-outline', label: t('form.filters'), active: hasFilters },
     { value: 'js', icon: 'mdi-language-javascript', label: t('form.jsRendering'), active: enableJsRendering },
-    { value: 'auth', icon: 'mdi-lock-outline', label: t('form.auth'), active: auth.type !== 'none' || !!auth.cookies },
+    { value: 'auth', icon: 'mdi-lock-outline', label: t('form.auth'), active: auth.type !== 'none' },
     { value: 'schedule', icon: 'mdi-calendar-clock', label: t('form.schedule'), active: form.value.schedule.enabled },
     { value: 'advanced', icon: 'mdi-wrench-outline', label: t('form.advanced'), active: false }
   ]
@@ -698,9 +698,9 @@ async function openLoginWindow(): Promise<void> {
   try {
     const cookies = await window.api.captureAuthCookies(loginUrl)
     if (cookies) {
-      // Keep auth.type as-is: cookies are applied independently of the auth
-      // type by the crawler, and switching to 'cookie' would yank the user
-      // out of the form-login section before they see the success alert.
+      // Keep auth.type as-is: the crawler also sends the cookies of a form
+      // login, and switching to 'cookie' would yank the user out of the
+      // form-login section before they see the success alert.
       form.value.config.auth.cookies = cookies
     }
   } catch (err) {
