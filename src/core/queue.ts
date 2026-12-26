@@ -10,6 +10,31 @@ const PRIORITY_MAP: Record<ResourceType, number> = {
   other: 6
 }
 
+/** One form for all addresses that are downloaded only once. */
+export function normalizeUrl(url: string): string {
+  try {
+    const parsed = new URL(url)
+    parsed.hash = ''
+
+    // Canonicalize trailing slash + explicit index pages to one form
+    let pathname = parsed.pathname
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      pathname = pathname.slice(0, -1)
+    }
+    if (/\/index\.(html?|xhtml|php|aspx?)$/i.test(pathname)) {
+      pathname = pathname.replace(/\/index\.(html?|xhtml|php|aspx?)$/i, '')
+      if (!pathname) pathname = '/'
+    }
+    parsed.pathname = pathname
+    parsed.searchParams.sort()
+
+    // Lowercase only scheme/host — paths and queries are case-sensitive
+    return `${parsed.protocol}//${parsed.host.toLowerCase()}${parsed.pathname}${parsed.search}`
+  } catch {
+    return url
+  }
+}
+
 export class UrlQueue {
   private queue: QueueItem[] = []
   private seen = new Set<string>()
@@ -64,27 +89,7 @@ export class UrlQueue {
   }
 
   normalizeUrl(url: string): string {
-    try {
-      const parsed = new URL(url)
-      parsed.hash = ''
-
-      // Canonicalize trailing slash + explicit index pages to one form
-      let pathname = parsed.pathname
-      if (pathname.length > 1 && pathname.endsWith('/')) {
-        pathname = pathname.slice(0, -1)
-      }
-      if (/\/index\.(html?|xhtml|php|aspx?)$/i.test(pathname)) {
-        pathname = pathname.replace(/\/index\.(html?|xhtml|php|aspx?)$/i, '')
-        if (!pathname) pathname = '/'
-      }
-      parsed.pathname = pathname
-      parsed.searchParams.sort()
-
-      // Lowercase only scheme/host — paths and queries are case-sensitive
-      return `${parsed.protocol}//${parsed.host.toLowerCase()}${parsed.pathname}${parsed.search}`
-    } catch {
-      return url
-    }
+    return normalizeUrl(url)
   }
 
   private findInsertIndex(priority: number): number {

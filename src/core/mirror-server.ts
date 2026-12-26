@@ -121,7 +121,9 @@ export async function resolveMirrorSite(
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
 
-  const startRelative = urlToFilePath(projectUrl)
+  let startRelative = urlToFilePath(projectUrl)
+  // Pages such as /docs/2.1 are saved as a folder
+  if (await isDirectory(join(outputDir, startRelative))) startRelative += '/index.html'
   const hostFolder = startRelative.split('/')[0]
   let rootDir = join(outputDir, hostFolder)
   if (!(await isDirectory(rootDir))) rootDir = outputDir

@@ -82,6 +82,8 @@ export class Downloader extends EventEmitter {
   private downloadedData = new Map<string, Buffer>()
   private streamedFiles = new Map<string, string>()
   private streamCounter = 0
+  /** How many reasons (speed limit, slow disk) currently pause a stream. */
+  private holds = new WeakMap<NodeJS.ReadableStream, number>()
   private throttleWindowStart = Date.now()
   private throttleBytesInWindow = 0
 
@@ -553,8 +555,8 @@ export class Downloader extends EventEmitter {
         }
         // Respect backpressure: pause reads until the file catches up
         if (!out.write(chunk)) {
-          stream.pause()
-          out.once('drain', () => stream.resume())
+          this.hold(stream)
+          out.once('drain', () => this.release(stream))
         }
       })
 
@@ -593,6 +595,17 @@ export class Downloader extends EventEmitter {
     })
   }
 
+  private hold(stream: NodeJS.ReadableStream): void {
+    this.holds.set(stream, (this.holds.get(stream) ?? 0) + 1)
+    stream.pause()
+  }
+
+  private release(stream: NodeJS.ReadableStream): void {
+    const left = (this.holds.get(stream) ?? 1) - 1
+    this.holds.set(stream, left)
+    if (left <= 0) stream.resume()
+  }
+
   /**
    * Global throughput limiter. Byte accounting is shared across streams, but
    * pause/resume state is per-stream so concurrent downloads cannot stall
@@ -601,14 +614,6 @@ export class Downloader extends EventEmitter {
   private applyDownloadSpeedThrottle(bytes: number, stream: NodeJS.ReadableStream): void {
     const limitKbps = Number(this.config.downloadSpeedLimit || 0)
     if (!Number.isFinite(limitKbps) || limitKbps <= 0) return
-
-    const pauseable = stream as NodeJS.ReadableStream & {
-      pause?: () => void
-      resume?: () => void
-      readableFlowing?: boolean
-    }
-    if (typeof pauseable.pause !== 'function' || typeof pauseable.resume !== 'function') return
-    if (pauseable.readableFlowing === false) return // already throttled
 
     const now = Date.now()
     const elapsed = now - this.throttleWindowStart
@@ -625,10 +630,10 @@ export class Downloader extends EventEmitter {
     const waitMs = Math.ceil(expectedElapsedMs - actualElapsedMs)
     if (waitMs <= 0) return
 
-    pauseable.pause!()
+    this.hold(stream)
 
     const timer = setTimeout(() => {
-      pauseable.resume!()
+      this.release(stream)
       if (Date.now() - this.throttleWindowStart >= 1000) {
         this.throttleWindowStart = Date.now()
         this.throttleBytesInWindow = 0

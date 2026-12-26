@@ -251,7 +251,7 @@ export const useDownloadStore = defineStore('download', () => {
         pausedProjects.value.delete(projectId)
         if (event.cancelled) {
           stoppedProjects.value.add(projectId)
-        } else if (event.type === 'crawl-complete') {
+        } else if (event.type === 'crawl-complete' && !(event.data.failedUrls > 0 && !event.data.downloadedUrls)) {
           justCompleted.value.add(projectId)
         }
         _refreshProjectRow(projectId)

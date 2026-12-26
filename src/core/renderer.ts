@@ -71,6 +71,16 @@ function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).hostname : ''
 }
 
+/**
+ * Chromium wraps images, JSON and text in a viewer page of its own, which must
+ * not be saved in their place. 404 pages are kept: single-page apps on static
+ * hosts deliver their real content with that status.
+ */
+export function isRenderedPage(status: number, contentType = ''): boolean {
+  if (status === 401 || status === 429 || status >= 500) return false
+  return !contentType || /^\s*(text\/html|application\/xhtml\+xml)/i.test(contentType)
+}
+
 export class JsRenderer {
   private browser: Browser | null = null
   private proxyRelay: ProxyRelay | null = null
@@ -119,8 +129,12 @@ export class JsRenderer {
     }
   }
 
-  /** `sendCookies` must be false for pages of other sites. */
-  async render(url: string, waitTime: number, sendCookies = true): Promise<RenderResult> {
+  /**
+   * Returns null when the address is not a page (image, JSON, download) or the
+   * server failed; the caller then downloads it as it is.
+   * `sendCookies` must be false for pages of other sites.
+   */
+  async render(url: string, waitTime: number, sendCookies = true): Promise<RenderResult | null> {
     if (!this.browser) {
       throw new Error('JS renderer is not started')
     }
@@ -185,12 +199,22 @@ export class JsRenderer {
       }
 
       // Navigate
-      const response = await page.goto(url, {
-        waitUntil: 'networkidle0',
-        timeout: 30_000
-      })
+      const response = await page
+        .goto(url, {
+          waitUntil: 'networkidle0',
+          timeout: 30_000
+        })
+        .catch((err: Error) => {
+          // Chromium starts a download instead of showing a page
+          if (/net::ERR_ABORTED/.test(err.message)) return 'download' as const
+          throw err
+        })
+      if (response === 'download') return null
       if (response?.status() === 407) {
         throw new Error('The proxy rejected the user name or password (HTTP 407)')
+      }
+      if (response && !isRenderedPage(response.status(), response.headers()['content-type'])) {
+        return null
       }
 
       // Extra wait for JS rendering

@@ -472,6 +472,8 @@ const chromiumDetected = ref(false)
 const chromiumPath = ref('')
 const formInitialized = ref(false)
 const savedSnapshot = ref('')
+const savedOutputDir = ref('')
+const savedFolderKey = ref('')
 const isDirty = ref(false)
 let liveSyncTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -598,6 +600,7 @@ onMounted(async () => {
   if (project) {
     form.value.name = project.name
     form.value.url = project.url
+    savedOutputDir.value = project.outputDir
     // Extract baseDir from existing outputDir (parent of project subfolder)
     if (project.outputDir) {
       const lastSep = Math.max(project.outputDir.lastIndexOf('/'), project.outputDir.lastIndexOf('\\'))
@@ -631,13 +634,29 @@ onMounted(async () => {
       // Keep form usable even if chromium detect fails.
     }
   }
+  rememberFolder(savedOutputDir.value)
   markSavedSnapshot()
   formInitialized.value = true
 })
 
-/** Sanitize name for use as folder name */
-/** Computed full output directory: baseDir / sanitized project name */
-const computedOutputDir = computed(() => projectOutputDir(form.value.baseDir, form.value.name))
+/**
+ * Full output directory: baseDir / sanitized project name. The saved folder
+ * stays while neither changes; it may have a number (site_2) to be unique.
+ */
+const computedOutputDir = computed(() =>
+  savedOutputDir.value && savedFolderKey.value === folderKey()
+    ? savedOutputDir.value
+    : projectOutputDir(form.value.baseDir, form.value.name)
+)
+
+function folderKey(): string {
+  return JSON.stringify([form.value.baseDir.trim(), form.value.name.trim()])
+}
+
+function rememberFolder(outputDir: string | undefined): void {
+  savedOutputDir.value = outputDir ?? ''
+  savedFolderKey.value = folderKey()
+}
 
 // The name follows the address while it is typed, until the user edits it.
 let autoName = ''
@@ -770,6 +789,7 @@ async function saveProject(): Promise<void> {
   try {
     saveError.value = ''
     await projectStore.updateProject(props.projectId, buildProjectPayload())
+    rememberFolder(projectStore.getProjectById(props.projectId)?.outputDir)
     markSavedSnapshot()
     showSaved.value = true
     emit('saved')
@@ -785,6 +805,7 @@ async function saveAndStart(): Promise<void> {
   try {
     saveError.value = ''
     await projectStore.updateProject(props.projectId, buildProjectPayload())
+    rememberFolder(projectStore.getProjectById(props.projectId)?.outputDir)
     markSavedSnapshot()
     await downloadStore.startCrawl(props.projectId)
     emit('started')

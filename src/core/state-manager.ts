@@ -77,6 +77,9 @@ export class StateManager {
         ON logs(project_id, id);
     `)
 
+    // Older versions kept the logs of deleted projects, which used up the limit.
+    this.db.exec('DELETE FROM logs WHERE project_id NOT IN (SELECT id FROM projects)')
+
     // Lightweight column migrations for databases created before these
     // fields existed (incremental crawl validators).
     const urlCols = this.db.prepare('PRAGMA table_info(urls)').all() as Array<{ name: string }>
@@ -150,6 +153,7 @@ export class StateManager {
   }
 
   deleteProject(id: string): void {
+    this.db.prepare('DELETE FROM logs WHERE project_id = ?').run(id)
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
   }
 

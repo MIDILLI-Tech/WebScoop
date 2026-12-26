@@ -334,7 +334,8 @@
     "tooltipMixed": "WebScoop — {running} çalışıyor, {paused} duraklatıldı"
   },
   "notifications": {
-    "downloadComplete": "İndirme tamamlandı: {project}"
+    "downloadComplete": "İndirme tamamlandı: {project}",
+    "downloadFailed": "İndirme başarısız: {project}"
   },
   "common": {
     "save": "Kaydet",

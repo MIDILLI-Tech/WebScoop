@@ -296,11 +296,11 @@ const languages = supportedLocales.map((code) => ({
   value: code
 }))
 
-const themes = [
+const themes = computed(() => [
   { title: t('settings.themeLight'), value: 'light' },
   { title: t('settings.themeDark'), value: 'dark' },
   { title: t('settings.themeSystem'), value: 'system' }
-]
+])
 
 const uiSizes = computed(() => [
   { title: t('settings.uiSizeMinimal'), value: 'minimal' },

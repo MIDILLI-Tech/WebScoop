@@ -428,6 +428,7 @@ const statusLabel = computed(() => {
   if (downloadStore.isStopped(props.projectId)) return t('progress.stopped')
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return t('progress.done')
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return t('progress.done')
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return t('progress.failed')
   return t('progress.idle')
 })
 

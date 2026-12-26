@@ -13,6 +13,7 @@ const steps: string[] = []
 const scheduler = { scheduleProject: vi.fn(), unscheduleProject: vi.fn() }
 const state = {
   getAppSettings: () => defaultAppSettings(),
+  getAllProjects: () => [{ id: 'other', outputDir: 'C:/dl/site' }],
   createProject: (project: unknown) => project,
   deleteProject: () => steps.push('deleted')
 }
@@ -38,6 +39,11 @@ describe('project handlers', () => {
   it('waits for a running crawl to stop before deleting its project', async () => {
     await handlers.get('project:delete')!(null, 'p')
     expect(steps).toEqual(['stopped', 'deleted'])
+  })
+
+  it('gives a second project with the same name its own folder', () => {
+    const project = handlers.get('project:create')!(null, { url: 'https://a.test/', outputDir: 'C:/dl/site' })
+    expect(project).toMatchObject({ outputDir: 'C:/dl/site_2' })
   })
 
   it('activates the schedule of a duplicated project at once', () => {

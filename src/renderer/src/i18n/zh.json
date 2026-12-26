@@ -334,7 +334,8 @@
     "tooltipMixed": "WebScoop — {running} 个运行中，{paused} 个已暂停"
   },
   "notifications": {
-    "downloadComplete": "下载完成：{project}"
+    "downloadComplete": "下载完成：{project}",
+    "downloadFailed": "下载失败：{project}"
   },
   "common": {
     "save": "保存",

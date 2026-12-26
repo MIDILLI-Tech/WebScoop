@@ -26,7 +26,7 @@
             block
             height="36"
             prepend-icon="mdi-download"
-            :disabled="!canQuickCreate"
+            :disabled="!canQuickCreate || creating"
             @click="quickCreate"
           >
             {{ t('home.grab') }}
@@ -117,6 +117,7 @@ const { projects } = storeToRefs(projectStore)
 const downloadStore = useDownloadStore()
 
 const quickUrl = ref('https://')
+const creating = ref(false)
 
 const canQuickCreate = computed(() => {
   const raw = quickUrl.value.trim()
@@ -141,7 +142,7 @@ const activeCount = computed(() => projectStore.projects.filter(p => p.status ==
 const totalSize = computed(() => projectStore.projects.reduce((sum, p) => sum + (p.stats?.totalBytes || 0), 0))
 
 async function quickCreate(): Promise<void> {
-  if (!canQuickCreate.value) return
+  if (!canQuickCreate.value || creating.value) return
   // Pasting a full URL behind the prefilled "https://" doubles the scheme.
   const raw = quickUrl.value.trim().replace(/^https?:\/\/(?=https?:\/\/)/i, '')
   const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
@@ -154,11 +155,14 @@ async function quickCreate(): Promise<void> {
 
   // No config: the project:create handler applies the same defaults as for
   // any new project, so the whole site is downloaded.
-  const project = await projectStore.createProject({ url: normalizedUrl, name: hostname })
-  if (project) {
+  creating.value = true
+  try {
+    const project = await projectStore.createProject({ url: normalizedUrl, name: hostname })
     // Auto-start before navigating so the project opens on its status tab
     await downloadStore.startNewProject(project.id)
     router.push(`/project/${project.id}`)
+  } finally {
+    creating.value = false
   }
 }
 

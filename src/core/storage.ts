@@ -1,5 +1,6 @@
 import { mkdir, writeFile, stat, rename, copyFile, unlink } from 'node:fs/promises'
-import { dirname, join, extname } from 'node:path'
+import { dirname, join, extname, posix } from 'node:path'
+import { normalizeUrl } from './queue'
 
 const MIME_TO_EXT: Record<string, string> = {
   'text/html': '.html',
@@ -34,6 +35,12 @@ const MIME_TO_EXT: Record<string, string> = {
 
 // Dynamic server extensions that break offline browsing when served as HTML
 const DYNAMIC_HTML_EXT = /^\.(php[0-9]?|asp|aspx|jsp|cgi|pl|shtml)$/i
+const HTML_EXT = /^\.(html?|xhtml|xht)$/i
+
+/** A page that an older version saved without .html, so that it did not open. */
+export function isOldPageFile(localPath: string, contentType = ''): boolean {
+  return /html/i.test(contentType) && !HTML_EXT.test(extname(localPath))
+}
 
 export class FileStorage {
   private outputDir: string
@@ -41,6 +48,9 @@ export class FileStorage {
   // lower-cased relativePath -> owner url: Windows and macOS treat About.html
   // and about.html as the same file
   private pathOwners = new Map<string, string>()
+  // address form used by the queue -> canonical url, for links such as
+  // /index.html to a page that was downloaded as /
+  private aliases = new Map<string, string>()
   private originalUrls = new Map<string, string>() // canonical url -> url as crawled
   private restoredUrls = new Set<string>() // canonical urls saved by an earlier run
 
@@ -67,7 +77,7 @@ export class FileStorage {
     const absolutePath = join(this.outputDir, finalPath)
 
     // Ensure directory exists
-    await mkdir(dirname(absolutePath), { recursive: true })
+    await this.makeFolder(finalPath)
 
     // Write file
     await writeFile(absolutePath, data)
@@ -89,7 +99,7 @@ export class FileStorage {
     const finalPath = this.resolveFinalPath(relativePath, contentType, ownerUrl)
     const absolutePath = join(this.outputDir, finalPath)
 
-    await mkdir(dirname(absolutePath), { recursive: true })
+    await this.makeFolder(finalPath)
 
     try {
       await rename(tempPath, absolutePath)
@@ -133,6 +143,11 @@ export class FileStorage {
     if (mime === 'text/html' && DYNAMIC_HTML_EXT.test(currentExt)) {
       return relativePath.slice(0, -currentExt.length) + correctExt
     }
+    // A page whose address only looks like a file (/docs/2.1) becomes a folder,
+    // so that it opens offline and /docs/2.1/intro has a place.
+    if (correctExt.endsWith('html') && !HTML_EXT.test(currentExt)) {
+      return `${relativePath}/index.html`
+    }
     return relativePath
   }
 
@@ -153,6 +168,8 @@ export class FileStorage {
     const key = this.canonicalUrl(url)
     this.writtenFiles.set(key, localPath)
     this.originalUrls.set(key, url)
+    const alias = normalizeUrl(url)
+    if (!this.aliases.has(alias)) this.aliases.set(alias, key)
     this.restoredUrls.delete(key)
   }
 
@@ -177,10 +194,37 @@ export class FileStorage {
   }
 
   /**
+   * Create the folder of a file. Older versions saved a page such as /docs/2.1
+   * as a file with the name that is a folder now; such a leftover is removed.
+   */
+  private async makeFolder(relativePath: string): Promise<void> {
+    const folder = dirname(join(this.outputDir, relativePath))
+    try {
+      await mkdir(folder, { recursive: true })
+    } catch (err) {
+      let path = posix.dirname(relativePath.replace(/\\/g, '/'))
+      for (; path !== '.' && path !== '/'; path = posix.dirname(path)) {
+        const absolute = join(this.outputDir, path)
+        const isFile = await stat(absolute).then((s) => s.isFile(), () => false)
+        if (!isFile) continue
+        if (this.pathOwners.has(path.toLowerCase())) throw err // belongs to this download
+        await unlink(absolute)
+        await mkdir(folder, { recursive: true })
+        return
+      }
+      throw err
+    }
+  }
+
+  /**
    * Look up the local path for a given URL.
    */
   getLocalPath(url: string): string | null {
-    return this.writtenFiles.get(this.canonicalUrl(url)) ?? null
+    return (
+      this.writtenFiles.get(this.canonicalUrl(url)) ??
+      this.writtenFiles.get(this.aliases.get(normalizeUrl(url)) ?? '') ??
+      null
+    )
   }
 
   /** Canonical form so `site.com`, `site.com/`, `site.com/#x` all match. */

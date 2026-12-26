@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StateManager } from '../../core/state-manager'
 import { Crawler, type WarcExportResult } from '../../core/crawler'
+import { freeOutputDir } from '../../core/output-dir'
 import { captureAuthCookies } from '../../core/auth-manager'
 import type { CrawlProject, CrawlStats } from '../../core/types'
 import { mainT } from '../i18n'
@@ -87,7 +88,10 @@ export function registerCrawlHandlers(
     const icon = getNotificationIcon()
     const notification = new Notification({
       title: 'WebScoop',
-      body: buildCompletionBody(lang, project?.name || projectId, warc),
+      body:
+        project?.status === 'error'
+          ? mainT(lang, 'notifications.downloadFailed', { project: project.name })
+          : buildCompletionBody(lang, project?.name || projectId, warc),
       ...(icon ? { icon } : {})
     })
     notification.on('click', () => {
@@ -128,7 +132,10 @@ export function registerCrawlHandlers(
     // Auto-generate outputDir if empty
     if (!project.outputDir) {
       const sanitized = (project.name || 'project').replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').toLowerCase()
-      const outputDir = join(appSettings.defaultOutputDir || app.getPath('downloads'), sanitized)
+      const outputDir = freeOutputDir(
+        join(appSettings.defaultOutputDir || app.getPath('downloads'), sanitized),
+        stateManager.getAllProjects()
+      )
       stateManager.updateProject(projectId, { outputDir })
       project = { ...project, outputDir }
     }

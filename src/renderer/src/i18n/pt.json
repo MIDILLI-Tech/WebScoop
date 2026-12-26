@@ -334,7 +334,8 @@
     "tooltipMixed": "WebScoop — {running} em execução, {paused} pausados"
   },
   "notifications": {
-    "downloadComplete": "Download concluído: {project}"
+    "downloadComplete": "Download concluído: {project}",
+    "downloadFailed": "Falha no download: {project}"
   },
   "common": {
     "save": "Salvar",

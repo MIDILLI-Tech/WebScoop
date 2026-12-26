@@ -75,15 +75,15 @@ describe.skipIf(!chromium)('proxy with user name and password', () => {
   it('renders pages, together with the login of the site', async () => {
     await launch('pass', { type: 'basic', username: 'u', password: 'p' })
     const result = await renderer.render('http://site.test/', 0)
-    expect(result.html).toContain('RENDERED')
-    expect(result.resources).toContain('http://site.test/a.js')
+    expect(result?.html).toContain('RENDERED')
+    expect(result?.resources).toContain('http://site.test/a.js')
     expect(requests.find(({ url }) => url === 'http://site.test/')?.authorization).toBe('Basic dTpw')
   }, 40_000)
 
   it('never gives the proxy password to a website', async () => {
     await launch('pass')
-    const result = await renderer.render('http://locked.test/', 0)
-    expect(result.html).toContain('SITE LOGIN NEEDED')
+    expect(await renderer.render('http://locked.test/', 0)).toBeNull()
+    expect(requests.some(({ url }) => url.includes('locked.test'))).toBe(true)
     expect(requests.every(({ authorization }) => authorization === undefined)).toBe(true)
   }, 40_000)
 

@@ -2,6 +2,7 @@ import { load, type CheerioAPI } from 'cheerio'
 import type { DiscoveredUrl, ResourceType } from '../types'
 import { guessResourceType } from '../filters'
 import { parseSrcset } from './srcset-parser'
+import { refreshTarget } from '../url-rewriter'
 
 export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   const $ = load(html)
@@ -51,6 +52,22 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
         push(urls, entry, 'image', base, 'srcset')
       }
     }
+  })
+
+  // Pictures and frames that a script loads when they scroll into view
+  $('[data-src], [data-lazy-src], [data-srcset]').each((_, el) => {
+    const src = $(el).attr('data-src') || $(el).attr('data-lazy-src')
+    const type = $(el).is('iframe') ? 'html' : $(el).is('video, audio') ? 'media' : 'image'
+    if (src && !$(el).is('script')) push(urls, src, type, base, 'data-src')
+    for (const entry of parseSrcset($(el).attr('data-srcset') || '')) {
+      push(urls, entry, 'image', base, 'srcset')
+    }
+  })
+
+  // <meta http-equiv="refresh"> forwards to another page
+  $('meta[http-equiv="refresh" i]').each((_, el) => {
+    const target = refreshTarget($(el).attr('content') || '')
+    if (target) push(urls, target, 'html', base, 'content')
   })
 
   // <picture> <source srcset>

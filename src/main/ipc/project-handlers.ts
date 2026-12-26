@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid'
 import type { StateManager } from '../../core/state-manager'
 import type { Scheduler } from '../../core/scheduler'
 import type { CrawlProject, AppSettings } from '../../core/types'
+import { freeOutputDir } from '../../core/output-dir'
 import { defaultCrawlConfig, defaultStats, defaultAppSettings } from '../../core/types'
 
 export interface ProjectHandlerCallbacks {
@@ -54,7 +55,7 @@ export function registerProjectHandlers(
       id: uuidv4(),
       name: data.name || 'Untitled Project',
       url: data.url || '',
-      outputDir: data.outputDir || '',
+      outputDir: freeOutputDir(data.outputDir || '', stateManager.getAllProjects()),
       status: 'idle',
       // Partial configs (e.g. quick-grab presets) merge over the
       // settings-aware defaults so the crawler always sees a full CrawlConfig.
@@ -73,6 +74,10 @@ export function registerProjectHandlers(
 
   ipcMain.handle('project:update', (_event, id: string, updates: Partial<CrawlProject>) => {
     const before = stateManager.getProject(id)
+    if (updates.outputDir && updates.outputDir !== before?.outputDir) {
+      const others = stateManager.getAllProjects().filter((project) => project.id !== id)
+      updates = { ...updates, outputDir: freeOutputDir(updates.outputDir, others) }
+    }
     stateManager.updateProject(id, updates)
     const updated = stateManager.getProject(id)
     if (updated && updates.schedule !== undefined) {

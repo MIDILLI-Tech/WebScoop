@@ -34,7 +34,9 @@ export async function findProjectIndexFile(
 
   // 1. Start page mapped by the crawler (host/path/index.html).
   try {
-    const startRelative = urlToFilePath(projectUrl)
+    let startRelative = urlToFilePath(projectUrl)
+    const folderIndex = `${startRelative}/index.html` // page such as /docs/2.1
+    if (existsSync(join(outputDir, folderIndex))) startRelative = folderIndex
     const relativeName = startRelative.split(/[\\/]/).pop() || ''
     if (INDEX_FILE_RE.test(relativeName)) {
       const startIndex = join(outputDir, startRelative)

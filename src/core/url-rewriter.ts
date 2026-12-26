@@ -75,10 +75,37 @@ export function rewriteHtml(
     return full
   })
 
+  // Rewrite the target of <meta http-equiv="refresh">
+  result = result.replace(/<meta\b[^>]*>/gi, (tag) => {
+    if (!/http-equiv\s*=\s*["']?refresh/i.test(tag)) return tag
+    return tag.replace(/(\scontent\s*=\s*)(?:"([^"]*)"|'([^']*)')/i, (_full, prefix, double, single) =>
+      prefix +
+      rewriteAttribute(double, single, (value) => {
+        const target = refreshTarget(value)
+        return target ? value.replace(target, () => rewriteUrl(target, context)) : value
+      })
+    )
+  })
+  result = dropCorsAttributes(result)
+
   if (base) {
     result = result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
   }
   return result
+}
+
+/** Address in the content of a refresh tag such as "0; url=/next.html". */
+export function refreshTarget(content: string): string | null {
+  return /^\s*[\d.]*\s*[;,]\s*url\s*=\s*["']?([^"']+?)["']?\s*$/i.exec(content)?.[1] ?? null
+}
+
+/** Browsers block file:// scripts, styles and images that ask for a CORS check. */
+function dropCorsAttributes(html: string): string {
+  return html.replace(/<(?:script|link|img|video|audio)\b[^>]*>/gi, (tag) =>
+    /\s(?:src|href)\s*=\s*["']\.\.?\//i.test(tag)
+      ? tag.replace(/\s(?:crossorigin|integrity)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?(?=[\s/>])/gi, '')
+      : tag
+  )
 }
 
 const BASE_TAG = /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i

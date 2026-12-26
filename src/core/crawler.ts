@@ -16,7 +16,7 @@ import { defaultStats } from './types'
 import { UrlQueue } from './queue'
 import { Downloader } from './downloader'
 import { FilterEngine, guessResourceType } from './filters'
-import { FileStorage } from './storage'
+import { FileStorage, isOldPageFile } from './storage'
 import { StateManager } from './state-manager'
 import { RobotsParser } from './robots'
 import { JsRenderer, type CapturedApiResponse, type RenderResult } from './renderer'
@@ -403,6 +403,7 @@ export class Crawler extends EventEmitter {
   private restoreSavedFiles(): void {
     for (const file of this.stateManager.getSavedFiles(this.project.id)) {
       if (!existsSync(join(this.storage.root, file.localPath))) continue
+      if (isOldPageFile(file.localPath, file.contentType ?? '')) continue // download again
       this.storage.restore(file.url, file.localPath)
       if (file.contentType) this.savedContentTypes.set(file.url, file.contentType)
       if (file.rewritten) this.alreadyRewritten.add(file.url)
