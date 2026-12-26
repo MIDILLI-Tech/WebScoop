@@ -277,6 +277,7 @@
     "openReleasePage": "Открыть страницу",
     "updaterDownload": "Скачать",
     "updaterDownloading": "Загрузка обновления… {percent}%",
+    "updaterFailed": "Не удалось загрузить обновление.",
     "updaterReady": "v{version} скачана — перезапустите для установки.",
     "updaterRestart": "Перезапустить и установить",
     "autoResume": "Возобновлять приостановленные загрузки при запуске",

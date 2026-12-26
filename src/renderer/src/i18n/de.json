@@ -277,6 +277,7 @@
     "openReleasePage": "Seite öffnen",
     "updaterDownload": "Herunterladen",
     "updaterDownloading": "Update wird heruntergeladen… {percent}%",
+    "updaterFailed": "Das Update konnte nicht heruntergeladen werden.",
     "updaterReady": "v{version} heruntergeladen – zum Installieren neu starten.",
     "updaterRestart": "Neu starten und installieren",
     "autoResume": "Pausierte Downloads beim Start fortsetzen",

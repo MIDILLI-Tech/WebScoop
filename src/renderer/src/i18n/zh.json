@@ -277,6 +277,7 @@
     "openReleasePage": "打开页面",
     "updaterDownload": "下载",
     "updaterDownloading": "正在下载更新… {percent}%",
+    "updaterFailed": "无法下载更新。",
     "updaterReady": "v{version} 已下载——重启以安装。",
     "updaterRestart": "重启并安装",
     "autoResume": "启动时继续已暂停的下载",

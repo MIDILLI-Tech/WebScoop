@@ -3,7 +3,7 @@
     <AppLayout />
     <v-snackbar
       :model-value="!!updater"
-      color="primary"
+      :color="updater?.status === 'failed' ? 'error' : 'primary'"
       timeout="-1"
       location="bottom right"
     >
@@ -13,12 +13,15 @@
       <template v-else-if="updater?.status === 'progress'">
         {{ t('settings.updaterDownloading', { percent: updater.percent }) }}
       </template>
+      <template v-else-if="updater?.status === 'failed'">
+        {{ t('settings.updaterFailed') }}
+      </template>
       <template v-else-if="updater?.status === 'downloaded'">
         {{ t('settings.updaterReady', { version: updater.version }) }}
       </template>
       <template #actions>
         <v-btn
-          v-if="updater?.status === 'available'"
+          v-if="updater?.status === 'available' || updater?.status === 'failed'"
           variant="text"
           @click="downloadUpdateNow"
         >
@@ -74,12 +77,14 @@ interface UpdateInfo {
 }
 const updateInfo = ref<UpdateInfo | null>(null)
 
-type UpdaterStatus = 'available' | 'progress' | 'downloaded'
+type UpdaterStatus = 'available' | 'progress' | 'downloaded' | 'failed'
 const updater = ref<{ status: UpdaterStatus; version: string; percent: number } | null>(null)
 let unsubUpdate: (() => void) | null = null
 
-function downloadUpdateNow(): void {
-  window.api.downloadUpdate().catch(() => {})
+async function downloadUpdateNow(): Promise<void> {
+  if (updater.value) updater.value = { ...updater.value, status: 'progress', percent: 0 }
+  const result = await window.api.downloadUpdate().catch(() => ({ success: false }))
+  if (!result.success && updater.value) updater.value = { ...updater.value, status: 'failed' }
 }
 
 function installUpdateNow(): void {

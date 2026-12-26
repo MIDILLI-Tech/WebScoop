@@ -277,6 +277,7 @@
     "openReleasePage": "Ouvrir la page",
     "updaterDownload": "Télécharger",
     "updaterDownloading": "Téléchargement de la mise à jour… {percent} %",
+    "updaterFailed": "Impossible de télécharger la mise à jour.",
     "updaterReady": "v{version} téléchargée — redémarrez pour installer.",
     "updaterRestart": "Redémarrer et installer",
     "autoResume": "Reprendre les téléchargements en pause au lancement",
