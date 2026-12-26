@@ -2,7 +2,6 @@
   <v-container class="py-4">
     <!-- Welcome header -->
     <div class="d-flex align-center mb-4">
-      <img :src="logoUrl" alt="WebScoop" class="home-logo mr-3" />
       <p class="text-body-2 text-grey mb-0">{{ t('home.subtitle') }}</p>
     </div>
 
@@ -24,6 +23,7 @@
           <v-btn
             color="primary"
             block
+            height="36"
             prepend-icon="mdi-download"
             :disabled="!canQuickCreate"
             @click="quickCreate"
@@ -106,7 +106,6 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { storeToRefs } from 'pinia'
 import { useDownloadStore } from '../stores/download-store'
-import logoUrl from '../assets/webscoop.png'
 
 const { t } = useI18n()
 const router = useRouter()

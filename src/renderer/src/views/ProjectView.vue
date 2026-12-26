@@ -14,6 +14,7 @@
       <v-btn
         v-if="!downloadStore.isRunning(projectId) && !downloadStore.isPaused(projectId)"
         color="primary"
+        height="26"
         prepend-icon="mdi-download"
         @click="startCrawl"
       >
@@ -22,6 +23,7 @@
       <v-btn
         v-if="downloadStore.isRunning(projectId)"
         color="warning"
+        height="26"
         prepend-icon="mdi-pause"
         variant="outlined"
         @click="pauseCrawl"
@@ -31,6 +33,7 @@
       <v-btn
         v-if="downloadStore.isPaused(projectId)"
         color="success"
+        height="26"
         prepend-icon="mdi-play"
         @click="resumeCrawl"
       >
