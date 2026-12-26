@@ -317,6 +317,10 @@ export class Crawler extends EventEmitter {
     this.log('info', 'Crawl cancellation requested')
   }
 
+  isCancelled(): boolean {
+    return this.cancelled
+  }
+
   setConcurrency(concurrency: number): void {
     this.downloader.setConcurrency(concurrency)
     this.config.concurrency = concurrency

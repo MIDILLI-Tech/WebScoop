@@ -244,6 +244,7 @@
     "frequency": "Sıklık",
     "cronExpression": "Cron İfadesi",
     "cronHint": "örn., 0 2 * * * (her gün saat 2'de)",
+    "invalid": "Geçersiz zamanlama. Örnek: 0 2 * * *",
     "nextRun": "Sonraki Çalışma",
     "incrementalOnly": "Yalnızca Değişen Dosyaları İndir",
     "incrementalHint": "Son indirmeden bu yana değişmemiş dosyaları atla",

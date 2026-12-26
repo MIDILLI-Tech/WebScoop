@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useBrowserServer } from '../composables/useBrowserServer'
+import { useDownloadStore } from './download-store'
 
 interface CrawlProject {
   id: string
@@ -40,6 +41,13 @@ export const useProjectStore = defineStore('projects', () => {
     return project
   }
 
+  /** Update the list row after a crawl changed the project in the main process. */
+  async function refreshProject(id: string): Promise<void> {
+    const project = await window.api.getProject(id)
+    const idx = projects.value.findIndex((p) => p.id === id)
+    if (project && idx >= 0) projects.value[idx] = project
+  }
+
   async function createProject(data: Partial<CrawlProject>): Promise<CrawlProject> {
     const project = await window.api.createProject(data)
     projects.value.unshift(project)
@@ -60,6 +68,7 @@ export const useProjectStore = defineStore('projects', () => {
     await window.api.deleteProject(id)
     projects.value = projects.value.filter((p) => p.id !== id)
     if (currentProject.value?.id === id) currentProject.value = null
+    useDownloadStore().forgetProject(id)
   }
 
   function getProjectById(id: string): CrawlProject | undefined {
@@ -72,6 +81,7 @@ export const useProjectStore = defineStore('projects', () => {
     loading,
     loadProjects,
     loadProject,
+    refreshProject,
     createProject,
     updateProject,
     deleteProject,

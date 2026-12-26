@@ -1,7 +1,7 @@
 <template>
   <div class="sidebar-content">
     <!-- Search -->
-    <div class="px-3 mb-2">
+    <div class="sidebar-search px-3 pb-2">
       <v-text-field
         v-model="search"
         :placeholder="t('sidebar.search')"
@@ -148,6 +148,7 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
 import { useBrowserServer } from '../composables/useBrowserServer'
+import { duplicateProjectData } from '../utils/duplicate'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -155,7 +156,8 @@ const router = useRouter()
 const projectStore = useProjectStore()
 const downloadStore = useDownloadStore()
 const browserServer = useBrowserServer()
-const search = ref('')
+// The clear button of the text field sets null.
+const search = ref<string | null>('')
 const contextMenuOpen = ref(false)
 const contextMenuTarget = ref<[number, number]>([0, 0])
 const contextMenuProjectId = ref('')
@@ -198,10 +200,6 @@ function closeContextMenu(): void {
   contextIndexPath.value = null
 }
 
-function cloneForIpc<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
-
 async function openContextProjectFolder(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
@@ -223,19 +221,9 @@ async function duplicateContextProject(): Promise<void> {
   closeContextMenu()
   if (!project) return
 
-  const suffix = ' (copy)'
-  const baseOutputDir = project.outputDir || ''
-  const outputDir = baseOutputDir
-    ? `${baseOutputDir}${baseOutputDir.endsWith(suffix) ? '' : suffix}`
-    : ''
-
-  const dup = await projectStore.createProject({
-    url: project.url,
-    name: project.name + suffix,
-    outputDir,
-    config: cloneForIpc(project.config),
-    schedule: cloneForIpc(project.schedule)
-  }).catch((err) => {
+  const dup = await projectStore.createProject(
+    duplicateProjectData(project, projectStore.projects)
+  ).catch((err) => {
     console.error('Failed to duplicate project:', err)
     return null
   })
@@ -278,7 +266,7 @@ onMounted(() => {
 })
 
 const filteredProjects = computed(() => {
-  const q = search.value.toLowerCase()
+  const q = (search.value ?? '').toLowerCase()
   if (!q) return projectStore.projects
   return projectStore.projects.filter(
     (p) =>
@@ -321,6 +309,14 @@ function getProgressPercent(projectId: string): number {
 </script>
 
 <style scoped>
+/* Stay reachable while a long project list scrolls below */
+.sidebar-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgb(var(--v-theme-surface));
+}
+
 /* Allow delete-confirm title to wrap instead of being clipped */
 .v-card-title.text-wrap {
   white-space: normal !important;

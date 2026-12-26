@@ -32,7 +32,7 @@
       >
         <!-- Directory row -->
         <template v-if="row.isDir">
-          <v-icon :icon="expandedDirs.has(row.path) ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="16" class="mr-1" />
+          <v-icon :icon="isExpanded(row.path) ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="16" class="mr-1" />
           <v-icon icon="mdi-folder" color="amber" size="18" class="mr-2" />
           <span class="text-body-2 flex-grow-1">{{ row.name }}</span>
           <v-btn
@@ -64,21 +64,17 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBrowserServer } from '../composables/useBrowserServer'
+import { useDownloadStore } from '../stores/download-store'
+import { filterTree, type TreeNode } from '../utils/file-tree'
 
 const { t } = useI18n()
 
 const props = defineProps<{
   projectId: string
   outputDir: string
+  /** True while the Files tab is shown. */
+  active: boolean
 }>()
-
-interface TreeNode {
-  name: string
-  path: string
-  isDir: boolean
-  size: number
-  children?: TreeNode[]
-}
 
 interface FlatNode {
   name: string
@@ -90,16 +86,18 @@ interface FlatNode {
 }
 
 const browserServer = useBrowserServer()
+const downloadStore = useDownloadStore()
 const tree = ref<TreeNode[]>([])
-const search = ref('')
+const search = ref<string | null>('')
 const totalFiles = ref(0)
 const totalSize = ref(0)
 const loading = ref(false)
 const expandedDirs = ref<Set<string>>(new Set())
+const collapsedMatches = ref<Set<string>>(new Set())
 
 const filteredTree = computed(() => {
   if (!search.value) return tree.value
-  return filterTree(tree.value, search.value.toLowerCase())
+  return filterTree(tree.value, search.value)
 })
 
 const indexPath = computed(() => {
@@ -132,7 +130,7 @@ const flatNodes = computed(() => {
         indent,
         hasChildren: !!(node.children && node.children.length > 0)
       })
-      if (node.isDir && expandedDirs.value.has(node.path) && node.children) {
+      if (node.isDir && isExpanded(node.path) && node.children) {
         walk(node.children, depth + 1)
       }
     }
@@ -141,25 +139,17 @@ const flatNodes = computed(() => {
   return result
 })
 
-function toggleExpand(path: string): void {
-  if (expandedDirs.value.has(path)) {
-    expandedDirs.value.delete(path)
-  } else {
-    expandedDirs.value.add(path)
-  }
+function isExpanded(path: string): boolean {
+  // Search results are open so that no match stays hidden in a closed folder.
+  return search.value ? !collapsedMatches.value.has(path) : expandedDirs.value.has(path)
 }
 
-function filterTree(nodes: TreeNode[], query: string): TreeNode[] {
-  return nodes.reduce<TreeNode[]>((acc, node) => {
-    if (node.isDir) {
-      const children = filterTree(node.children || [], query)
-      if (children.length > 0) acc.push({ ...node, children })
-    } else if (node.name.toLowerCase().includes(query)) {
-      acc.push(node)
-    }
-    return acc
-  }, [])
+function toggleExpand(path: string): void {
+  const dirs = search.value ? collapsedMatches.value : expandedDirs.value
+  if (!dirs.delete(path)) dirs.add(path)
 }
+
+watch(search, () => collapsedMatches.value.clear())
 
 function getFileIcon(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase()
@@ -189,15 +179,17 @@ function formatBytes(bytes: number): string {
 async function refreshTree(): Promise<void> {
   loading.value = true
   try {
-    const data = await window.api.getProjectFiles(props.projectId)
-    if (data) {
-      tree.value = data.tree
-      totalFiles.value = data.totalFiles
-      totalSize.value = data.totalSize
-      // Auto-expand root-level directories
-      for (const node of data.tree) {
-        if (node.isDir) expandedDirs.value.add(node.path)
-      }
+    const projectId = props.projectId
+    const data = await window.api.getProjectFiles(projectId)
+    if (projectId !== props.projectId) return
+    const known = new Set(tree.value.map((node) => node.path))
+    // No folder yet: do not keep showing the files of another project.
+    tree.value = data?.tree ?? []
+    totalFiles.value = data?.totalFiles ?? 0
+    totalSize.value = data?.totalSize ?? 0
+    // Auto-expand new root-level directories
+    for (const node of tree.value) {
+      if (node.isDir && !known.has(node.path)) expandedDirs.value.add(node.path)
     }
   } finally {
     loading.value = false
@@ -225,6 +217,8 @@ function openIndexInBrowser(): void {
 
 onMounted(refreshTree)
 watch(() => props.projectId, refreshTree)
+watch(() => props.active, (active) => { if (active) refreshTree() })
+watch(() => downloadStore.isRunning(props.projectId), (running) => { if (!running) refreshTree() })
 </script>
 
 <style scoped>

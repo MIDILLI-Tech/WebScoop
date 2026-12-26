@@ -34,6 +34,7 @@ const api = {
     ipcRenderer.invoke('schedule:set', projectId, config),
   removeSchedule: (projectId: string) => ipcRenderer.invoke('schedule:remove', projectId),
   getScheduledProjects: () => ipcRenderer.invoke('schedule:get-all'),
+  previewSchedule: (cron: string) => ipcRenderer.invoke('schedule:preview', cron),
   isScheduled: (projectId: string) => ipcRenderer.invoke('schedule:is-scheduled', projectId),
 
   /* Settings */

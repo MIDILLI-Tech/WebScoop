@@ -50,6 +50,7 @@ export interface WebScoopApi {
   setSchedule(projectId: string, config: ScheduleConfig): Promise<boolean>
   removeSchedule(projectId: string): Promise<void>
   getScheduledProjects(): Promise<string[]>
+  previewSchedule(cron: string): Promise<{ valid: boolean; nextRun: string | null }>
   isScheduled(projectId: string): Promise<boolean>
 
   /* Settings */

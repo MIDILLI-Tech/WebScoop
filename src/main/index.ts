@@ -501,6 +501,7 @@ app.whenReady().then(() => {
     },
     () => refreshTrayMenu(),
     {
+      stopCrawl: async (projectId) => crawlApi?.stopCrawl(projectId),
       onProjectDeleted: (projectId) => {
         const alive = stateManager.getAllProjects().map((p) => p.id)
         mirrorServers.closeProjects({ projectId, alive }).catch(() => {})

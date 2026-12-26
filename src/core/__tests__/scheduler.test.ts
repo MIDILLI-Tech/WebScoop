@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { Scheduler } from '../scheduler'
+import { previewCron, Scheduler } from '../scheduler'
 import { defaultCrawlConfig, defaultStats, type CrawlProject } from '../types'
 
 function makeProject(id: string, schedule?: { enabled: boolean; cron: string; incrementalOnly: boolean }): CrawlProject {
@@ -85,5 +85,21 @@ describe('Scheduler', () => {
     ])
     expect(projectId).toBe('p1')
     s.stopAll()
+  })
+})
+
+describe('previewCron', () => {
+  it('tells the next run of a valid expression', () => {
+    const { valid, nextRun } = previewCron('0 */2 * * *')
+    const next = new Date(nextRun!)
+    expect(valid).toBe(true)
+    expect(next.getTime()).toBeGreaterThan(Date.now())
+    expect([next.getMinutes(), next.getHours() % 2]).toEqual([0, 0])
+  })
+
+  it('rejects empty and impossible expressions', () => {
+    for (const cron of ['', 'daily', '0 2 31 2 *']) {
+      expect(previewCron(cron)).toEqual({ valid: false, nextRun: null })
+    }
   })
 })

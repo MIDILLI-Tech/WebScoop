@@ -324,9 +324,11 @@ const activeDownloads = computed(() => downloadStore.getActiveFiles(props.projec
  * Slot count shown/controlled live: the user's in-crawl override wins, and we
  * fall back to the saved project config before any override is made.
  */
-const concurrencyOverride = ref<number | null>(null)
 const liveConcurrency = computed(
-  () => concurrencyOverride.value ?? projectStore.getProjectById(props.projectId)?.config?.concurrency ?? 4
+  () =>
+    downloadStore.concurrencyMap[props.projectId] ??
+    projectStore.getProjectById(props.projectId)?.config?.concurrency ??
+    4
 )
 
 const downloadSlots = computed(() => {
@@ -342,10 +344,12 @@ let concurrencyTimer: ReturnType<typeof setTimeout> | null = null
 function bumpConcurrency(delta: number): void {
   const next = Math.min(20, Math.max(1, liveConcurrency.value + delta))
   if (next === liveConcurrency.value) return
-  concurrencyOverride.value = next
+  // The view may show another project by the time the timer fires.
+  const projectId = props.projectId
+  downloadStore.concurrencyMap[projectId] = next
   if (concurrencyTimer) clearTimeout(concurrencyTimer)
   concurrencyTimer = setTimeout(() => {
-    downloadStore.setConcurrency(props.projectId, next).catch((err: any) => {
+    downloadStore.setConcurrency(projectId, next).catch((err: any) => {
       actionError.value = err?.message || String(err)
     })
   }, 250)

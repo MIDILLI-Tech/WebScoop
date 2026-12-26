@@ -244,6 +244,7 @@
     "frequency": "Häufigkeit",
     "cronExpression": "Cron-Ausdruck",
     "cronHint": "z. B. 0 2 * * * (täglich um 2 Uhr)",
+    "invalid": "Ungültiger Zeitplan. Beispiel: 0 2 * * *",
     "nextRun": "Nächste Ausführung",
     "incrementalOnly": "Nur geänderte Dateien herunterladen",
     "incrementalHint": "Dateien überspringen, die seit dem letzten Download unverändert sind",

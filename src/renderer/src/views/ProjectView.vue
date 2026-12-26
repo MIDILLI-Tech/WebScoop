@@ -19,7 +19,7 @@
         prepend-icon="mdi-content-save-outline"
         class="mr-2"
         :loading="configForm?.saving"
-        :disabled="!configForm?.urlValid"
+        :disabled="!configForm?.canSave"
         @click="configForm?.save()"
       >
         {{ t('form.saveSettings') }}
@@ -29,7 +29,7 @@
         color="primary"
         height="26"
         prepend-icon="mdi-download"
-        :disabled="configForm?.urlValid === false"
+        :disabled="configForm?.canSave === false"
         @click="startCrawl"
       >
         {{ t('project.start') }}
@@ -131,7 +131,11 @@
         <ProgressView :project-id="projectId" />
       </v-window-item>
       <v-window-item value="files">
-        <FileTree :project-id="projectId" :output-dir="project.outputDir || ''" />
+        <FileTree
+          :project-id="projectId"
+          :output-dir="project.outputDir || ''"
+          :active="activeTab === 'files'"
+        />
       </v-window-item>
       <v-window-item value="log">
         <LogViewer :project-id="projectId" />
@@ -221,7 +225,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
@@ -231,6 +235,7 @@ import DownloadForm from '../components/DownloadForm.vue'
 import ProgressView from '../components/ProgressView.vue'
 import FileTree from '../components/FileTree.vue'
 import LogViewer from '../components/LogViewer.vue'
+import { duplicateProjectData } from '../utils/duplicate'
 import { formatBytes as formatWarcBytes, revealWarc, warcStatusLabel } from '../utils/warc'
 
 const { t } = useI18n()
@@ -423,31 +428,25 @@ function leaveAnyway(): void {
   if (target) router.push(target)
 }
 
-onBeforeRouteLeave((to) => {
-  if (!hasUnsavedConfig.value) return true
+function guardUnsaved(to: RouteLocationNormalized): boolean {
+  // A deleted project has nothing left to save, and its dialog is gone too.
+  if (!hasUnsavedConfig.value || !project.value) return true
   pendingLeave = to
   confirmLeave.value = true
   return false
-})
+}
+
+onBeforeRouteLeave(guardUnsaved)
+// Switching to another project keeps this view and only changes the route.
+onBeforeRouteUpdate(guardUnsaved)
 
 async function duplicateProject(): Promise<void> {
   if (!project.value) return
 
-  const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
-  const suffix = ' (copy)'
-  const baseOutputDir = project.value.outputDir || ''
-  const outputDir = baseOutputDir
-    ? `${baseOutputDir}${baseOutputDir.endsWith(suffix) ? '' : suffix}`
-    : ''
-
   try {
-    const dup = await projectStore.createProject({
-      url: project.value.url,
-      name: project.value.name + suffix,
-      outputDir,
-      config: clone(project.value.config),
-      schedule: clone(project.value.schedule)
-    })
+    const dup = await projectStore.createProject(
+      duplicateProjectData(project.value, projectStore.projects)
+    )
     if (dup) router.push(`/project/${dup.id}`)
   } catch (err: any) {
     actionError.value = err?.message || String(err)

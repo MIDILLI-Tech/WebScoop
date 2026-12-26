@@ -21,6 +21,9 @@ const api = {
   startCrawl: vi.fn(),
   getProjectLogs: vi.fn(),
   updateProject: vi.fn(),
+  deleteProject: vi.fn(),
+  getProject: vi.fn(),
+  setConcurrency: vi.fn(),
   isBrowserServerRunning: vi.fn(),
   openProjectInBrowser: vi.fn()
 }
@@ -75,5 +78,45 @@ describe('browser server state', () => {
     api.isBrowserServerRunning.mockResolvedValue(false)
     await useProjectStore().updateProject('p', { outputDir: '/other' })
     expect(server.isRunning('p')).toBe(false)
+  })
+})
+
+describe('live crawl state', () => {
+  it('keeps the live parallel downloads per project until the next start', async () => {
+    api.startCrawl.mockResolvedValue({ success: true })
+    const store = useDownloadStore()
+    await store.setConcurrency('a', 9)
+    expect(store.concurrencyMap).toEqual({ a: 9 })
+    await store.startCrawl('a')
+    expect(store.concurrencyMap).toEqual({})
+    store.forgetProject('a')
+  })
+
+  it('reports a cancelled crawl as stopped, not as completed', () => {
+    const store = useDownloadStore()
+    store.handleCrawlEvent('a', { type: 'stats-update', data: stats })
+    store.handleCrawlEvent('a', { type: 'crawl-complete', data: stats, cancelled: true })
+    expect([store.isRunning('a'), store.isStopped('a'), store.consumeCompleted('a')]).toEqual([false, true, false])
+    store.handleCrawlEvent('b', { type: 'crawl-complete', data: stats, cancelled: false })
+    expect([store.isStopped('b'), store.consumeCompleted('b')]).toEqual([false, true])
+  })
+
+  it('updates the project list when a crawl ends', async () => {
+    api.getProject.mockResolvedValue({ id: 'a', status: 'idle' })
+    const projects = useProjectStore()
+    projects.projects = [{ id: 'a', status: 'crawling' }] as never
+    useDownloadStore().handleCrawlEvent('a', { type: 'crawl-complete', data: stats, cancelled: true })
+    await vi.waitFor(() => expect(projects.projects[0].status).toBe('idle'))
+  })
+
+  it('forgets a deleted project', async () => {
+    const store = useDownloadStore()
+    store.handleCrawlEvent('a', { type: 'crawl-resumed', data: null })
+    store.handleCrawlEvent('a', { type: 'stats-update', data: stats })
+    store.addLog('a', log('x'))
+    await useProjectStore().deleteProject('a')
+    expect(store.isRunning('a')).toBe(false)
+    expect(store.getLogs('a')).toEqual([])
+    expect(store.getStats('a').downloaded).toBe(0)
   })
 })

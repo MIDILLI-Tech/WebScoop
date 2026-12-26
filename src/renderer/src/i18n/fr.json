@@ -244,6 +244,7 @@
     "frequency": "Fréquence",
     "cronExpression": "Expression cron",
     "cronHint": "p. ex. 0 2 * * * (tous les jours à 2 h)",
+    "invalid": "Planification non valide. Exemple : 0 2 * * *",
     "nextRun": "Prochaine exécution",
     "incrementalOnly": "Télécharger uniquement les fichiers modifiés",
     "incrementalHint": "Ignorer les fichiers qui n'ont pas changé depuis le dernier téléchargement",

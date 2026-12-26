@@ -244,6 +244,7 @@
     "frequency": "Frequency",
     "cronExpression": "Cron Expression",
     "cronHint": "e.g., 0 2 * * * (daily at 2 AM)",
+    "invalid": "Invalid schedule. Example: 0 2 * * *",
     "nextRun": "Next Run",
     "incrementalOnly": "Only Download Changed Files",
     "incrementalHint": "Skip files that haven't changed since last download",

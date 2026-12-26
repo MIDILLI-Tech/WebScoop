@@ -244,6 +244,7 @@
     "frequency": "频率",
     "cronExpression": "Cron 表达式",
     "cronHint": "例如 0 2 * * *（每天凌晨 2 点）",
+    "invalid": "计划无效。示例：0 2 * * *",
     "nextRun": "下次运行",
     "incrementalOnly": "仅下载已更改的文件",
     "incrementalHint": "跳过自上次下载以来未更改的文件",

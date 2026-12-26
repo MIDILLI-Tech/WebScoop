@@ -9,6 +9,17 @@ interface ScheduledJob {
   config: ScheduleConfig
 }
 
+/** Check a cron expression and tell when it would run next (ISO time). */
+export function previewCron(expression: string): { valid: boolean; nextRun: string | null } {
+  if (!cron.validate(expression)) return { valid: false, nextRun: null }
+  // A task only knows its next run once started, so start it for a moment.
+  const task = cron.createTask(expression, () => {})
+  task.start()
+  const next = task.getNextRun()
+  task.destroy()
+  return { valid: true, nextRun: next?.toISOString() ?? null }
+}
+
 export class Scheduler extends EventEmitter {
   private jobs = new Map<string, ScheduledJob>()
 

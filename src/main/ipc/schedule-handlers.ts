@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { StateManager } from '../../core/state-manager'
-import type { Scheduler } from '../../core/scheduler'
+import { previewCron, type Scheduler } from '../../core/scheduler'
 import type { ScheduleConfig } from '../../core/types'
 
 export function registerScheduleHandlers(
@@ -32,6 +32,8 @@ export function registerScheduleHandlers(
   ipcMain.handle('schedule:get-all', () => {
     return scheduler.getScheduledProjects()
   })
+
+  ipcMain.handle('schedule:preview', (_event, cron: string) => previewCron(cron))
 
   ipcMain.handle('schedule:is-scheduled', (_event, projectId: string) => {
     return scheduler.isScheduled(projectId)

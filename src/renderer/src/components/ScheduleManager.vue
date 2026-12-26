@@ -7,6 +7,7 @@
           :label="t('schedule.enable')"
           color="primary"
           hide-details
+          @update:model-value="onEnabledChange"
         />
       </v-col>
 
@@ -26,6 +27,7 @@
             :label="t('schedule.cronExpression')"
             :hint="t('schedule.cronHint')"
             persistent-hint
+            :error-messages="cronError || undefined"
             placeholder="0 */6 * * *"
             prepend-inner-icon="mdi-clock-outline"
           />
@@ -54,8 +56,9 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatDateTime } from '../utils/datetime'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 interface ScheduleModel {
   enabled: boolean
@@ -69,6 +72,10 @@ defineProps<{
   projectId: string
 }>()
 
+const emit = defineEmits<{
+  valid: [value: boolean]
+}>()
+
 const presetCron = ref('')
 
 const cronPresets = computed(() => [
@@ -80,23 +87,29 @@ const cronPresets = computed(() => [
   { title: t('schedule.custom'), value: 'custom' }
 ])
 
-const nextRunText = computed(() => {
-  if (!model.value.cron) return ''
-  try {
-    // Parse simple cron for display
-    const parts = model.value.cron.split(/\s+/)
-    if (parts.length !== 5) return ''
-    const [min, hour, dom, mon, dow] = parts
-    if (hour === '*' && min === '0') return t('schedule.everyHour')
-    if (hour.startsWith('*/')) return t('schedule.every6Hours')
-    if (dom === '*' && mon === '*' && dow === '*') return `${t('schedule.daily')} ${hour}:${min.padStart(2, '0')}`
-    if (dow === '1') return `${t('schedule.weekly')} ${hour}:${min.padStart(2, '0')}`
-    if (dom === '1') return `${t('schedule.monthly')} ${hour}:${min.padStart(2, '0')}`
-    return model.value.cron
-  } catch {
-    return model.value.cron
-  }
-})
+const nextRun = ref<string | null>(null)
+const nextRunText = computed(() => formatDateTime(nextRun.value, locale.value))
+const cronError = ref('')
+
+function onEnabledChange(enabled: boolean | null): void {
+  // Start with a working schedule instead of an empty one that never runs.
+  if (enabled && !model.value.cron.trim()) model.value.cron = '0 2 * * *'
+}
+
+watch(
+  () => [model.value.enabled, model.value.cron] as const,
+  async ([enabled, cron]) => {
+    const preview = enabled
+      ? await window.api.previewSchedule(cron)
+      : { valid: true, nextRun: null }
+    // Ignore the answer for a value that was changed meanwhile.
+    if (enabled !== model.value.enabled || cron !== model.value.cron) return
+    nextRun.value = preview.nextRun
+    cronError.value = preview.valid ? '' : t('schedule.invalid')
+    emit('valid', preview.valid)
+  },
+  { immediate: true }
+)
 
 function applyCronPreset(value: string): void {
   if (value !== 'custom') {

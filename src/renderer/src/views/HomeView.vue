@@ -85,7 +85,7 @@
             <v-icon :icon="statusIcon(project.status)" :color="statusColor(project.status)" />
           </template>
           <template #append>
-            <span class="text-caption text-medium-emphasis">{{ formatDate(project.updatedAt) }}</span>
+            <span class="text-caption text-medium-emphasis">{{ formatDateTime(projectDate(project), locale) }}</span>
           </template>
         </v-list-item>
       </v-list>
@@ -107,9 +107,10 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { storeToRefs } from 'pinia'
 import { useDownloadStore } from '../stores/download-store'
+import { formatDateTime, projectDate } from '../utils/datetime'
 import AppLogo from '../components/AppLogo.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const projectStore = useProjectStore()
 const { projects } = storeToRefs(projectStore)
@@ -131,7 +132,7 @@ const canQuickCreate = computed(() => {
 
 const recentProjects = computed(() =>
   [...projectStore.projects]
-    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .sort((a, b) => projectDate(b).localeCompare(projectDate(a)))
     .slice(0, 5)
 )
 
@@ -166,11 +167,6 @@ function formatBytes(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB']
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
   return `${(bytes / Math.pow(1024, i)).toFixed(i > 0 ? 1 : 0)} ${units[i]}`
-}
-
-function formatDate(ts?: string): string {
-  if (!ts) return ''
-  return new Date(ts).toLocaleDateString()
 }
 
 function statusIcon(status?: string): string {

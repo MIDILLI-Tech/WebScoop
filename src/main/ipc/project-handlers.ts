@@ -6,6 +6,8 @@ import type { CrawlProject, AppSettings } from '../../core/types'
 import { defaultCrawlConfig, defaultStats, defaultAppSettings } from '../../core/types'
 
 export interface ProjectHandlerCallbacks {
+  /** Stop a running crawl before its project is deleted. */
+  stopCrawl?: (projectId: string) => Promise<void>
   /** Close the loopback mirror server of a deleted project. */
   onProjectDeleted?: (projectId: string) => void
   /** Close the mirror server when a project's mirror folder changes. */
@@ -63,6 +65,8 @@ export function registerProjectHandlers(
       updatedAt: now
     }
     const created = stateManager.createProject(project)
+    // Copies bring their schedule along.
+    syncScheduler(project)
     onProjectsChanged?.()
     return created
   })
@@ -82,8 +86,9 @@ export function registerProjectHandlers(
     return updated
   })
 
-  ipcMain.handle('project:delete', (_event, id: string) => {
+  ipcMain.handle('project:delete', async (_event, id: string) => {
     scheduler.unscheduleProject(id)
+    await callbacks?.stopCrawl?.(id)
     stateManager.deleteProject(id)
     callbacks?.onProjectDeleted?.(id)
     onProjectsChanged?.()

@@ -109,6 +109,8 @@ export const useDownloadStore = defineStore('download', () => {
   const outputDirMap = ref<Record<string, string>>({})
   const elapsedMap = ref<Record<string, number>>({})
   const justCompleted = ref<Set<string>>(new Set())
+  /** Parallel downloads changed during the current run, per project. */
+  const concurrencyMap = ref<Record<string, number>>({})
   /** Latest WARC export outcome per project (path shown in the UI). */
   const warcMap = ref<Record<string, WarcExportInfo>>({})
   /** Why the last newly created project could not start; empty when none. */
@@ -225,7 +227,7 @@ export const useDownloadStore = defineStore('download', () => {
     return activeFilesMap.value[projectId] ?? []
   }
 
-  function handleCrawlEvent(projectId: string, event: { type: string; data: any }): void {
+  function handleCrawlEvent(projectId: string, event: { type: string; data: any; cancelled?: boolean }): void {
     switch (event.type) {
       case 'warc-export':
         warcMap.value[projectId] = event.data as WarcExportInfo
@@ -247,9 +249,12 @@ export const useDownloadStore = defineStore('download', () => {
         _stopElapsedTimer(projectId)
         runningProjects.value.delete(projectId)
         pausedProjects.value.delete(projectId)
-        if (event.type === 'crawl-complete') {
+        if (event.cancelled) {
+          stoppedProjects.value.add(projectId)
+        } else if (event.type === 'crawl-complete') {
           justCompleted.value.add(projectId)
         }
+        _refreshProjectRow(projectId)
         break
       case 'crawl-paused':
         _stopElapsedTimer(projectId)
@@ -263,6 +268,14 @@ export const useDownloadStore = defineStore('download', () => {
         stoppedProjects.value.delete(projectId)
         break
     }
+  }
+
+  /** The sidebar and home page show the saved status, also for other projects. */
+  async function _refreshProjectRow(projectId: string): Promise<void> {
+    try {
+      const { useProjectStore } = await import('./project-store')
+      await useProjectStore().refreshProject(projectId)
+    } catch { /* non-fatal */ }
   }
 
   function addLog(projectId: string, entry: LogEntry): void {
@@ -335,6 +348,7 @@ export const useDownloadStore = defineStore('download', () => {
     }
     activeFilesMap.value[projectId] = []
     delete warcMap.value[projectId]
+    delete concurrencyMap.value[projectId]
 
     const result = await window.api.startCrawl(projectId)
     if (result?.success) {
@@ -409,6 +423,7 @@ export const useDownloadStore = defineStore('download', () => {
   }
 
   async function setConcurrency(projectId: string, n: number): Promise<void> {
+    concurrencyMap.value[projectId] = n
     await window.api.setConcurrency(projectId, n)
   }
 
@@ -424,6 +439,19 @@ export const useDownloadStore = defineStore('download', () => {
     await setLimit(projectId, kbps)
   }
 
+  /** Drop everything kept for a deleted project. */
+  function forgetProject(projectId: string): void {
+    _stopElapsedTimer(projectId)
+    for (const map of [
+      statsMap, logsMap, activeFilesMap, outputDirMap, elapsedMap, warcMap, concurrencyMap
+    ]) {
+      delete map.value[projectId]
+    }
+    for (const set of [runningProjects, pausedProjects, stoppedProjects, justCompleted]) {
+      set.value.delete(projectId)
+    }
+  }
+
   function setOutputDir(projectId: string, dir: string): void {
     outputDirMap.value[projectId] = dir
   }
@@ -436,6 +464,8 @@ export const useDownloadStore = defineStore('download', () => {
     stoppedProjects,
     activeFilesMap,
     elapsedMap,
+    concurrencyMap,
+    forgetProject,
     getStats,
     hydrateProjectState,
     hydrateActiveCrawls,

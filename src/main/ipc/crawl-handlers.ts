@@ -19,6 +19,8 @@ export interface CrawlHandlerApi {
     projectId: string
   ) => Promise<{ success: boolean; outputDir?: string; project?: CrawlProject }>
   getActiveStates: () => Array<{ projectId: string; paused: boolean; percent: number }>
+  /** Cancel a running crawl and wait until it wrote its last file. */
+  stopCrawl: (projectId: string) => Promise<void>
   getPendingCount: () => number
   startPending: () => Promise<number>
   pauseAll: () => number
@@ -30,6 +32,7 @@ export function registerCrawlHandlers(
   callbacks: CrawlHandlerCallbacks = {}
 ): CrawlHandlerApi {
   const activeCrawlers = new Map<string, Crawler>()
+  const activeRuns = new Map<string, Promise<void>>()
   const notifyStateChange = (): void => callbacks.onStateChange?.()
 
   /** Mirror crawl progress on the taskbar/dock icon. */
@@ -152,7 +155,8 @@ export function registerCrawlHandlers(
     // Forward events to renderer (logs are also persisted for the Log tab)
     const mainWindow = getMainWindow()
     crawler.on('crawl-event', (event) => {
-      mainWindow?.webContents.send('crawl:event', projectId, event)
+      const cancelled = crawler.isCancelled()
+      mainWindow?.webContents.send('crawl:event', projectId, { ...event, cancelled })
       if (event.type === 'stats-update') {
         updateTaskbarProgress(event.data as CrawlStats)
         callbacks.onProgress?.()
@@ -168,7 +172,7 @@ export function registerCrawlHandlers(
             timestamp: new Date().toISOString()
           })
         }
-        notifyComplete(projectId, warc)
+        if (!cancelled) notifyComplete(projectId, warc)
         notifyStateChange()
       } else if (event.type === 'crawl-error') {
         mainWindow?.setProgressBar(-1)
@@ -183,10 +187,12 @@ export function registerCrawlHandlers(
     })
 
     // Start crawling (async, don't await)
-    crawler.start().finally(() => {
+    const run = crawler.start().finally(() => {
       activeCrawlers.delete(projectId)
+      activeRuns.delete(projectId)
       notifyStateChange()
     })
+    activeRuns.set(projectId, run)
 
     // Return the resolved outputDir so the renderer can update its state —
     // it may have been auto-generated just above.
@@ -289,6 +295,11 @@ export function registerCrawlHandlers(
     return captureAuthCookies(loginUrl)
   })
 
+  async function stopCrawl(projectId: string): Promise<void> {
+    activeCrawlers.get(projectId)?.cancel()
+    await activeRuns.get(projectId)?.catch(() => {})
+  }
+
   function getActiveStates(): Array<{ projectId: string; paused: boolean; percent: number }> {
     return Array.from(activeCrawlers.entries()).map(([projectId, crawler]) => {
       const stats = crawler.getStats()
@@ -349,6 +360,7 @@ export function registerCrawlHandlers(
   return {
     launchCrawl,
     getActiveStates,
+    stopCrawl,
     getPendingCount: () => getPendingProjects().length,
     startPending,
     pauseAll

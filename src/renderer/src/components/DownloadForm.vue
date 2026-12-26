@@ -315,7 +315,7 @@
 
       <!-- Schedule Tab -->
       <v-window-item value="schedule" class="pt-3">
-        <ScheduleManager :project-id="projectId" v-model="form.schedule" />
+        <ScheduleManager :project-id="projectId" v-model="form.schedule" @valid="scheduleValid = $event" />
       </v-window-item>
 
       <!-- Advanced Tab: speed, errors and identification -->
@@ -386,7 +386,7 @@
         color="primary"
         prepend-icon="mdi-download"
         :loading="saving"
-        :disabled="!urlValid"
+        :disabled="!canSave"
         @click="saveAndStart"
       >
         {{ t('project.start') }}
@@ -395,7 +395,7 @@
         variant="outlined"
         prepend-icon="mdi-content-save-outline"
         :loading="saving"
-        :disabled="!urlValid || !isDirty"
+        :disabled="!canSave || !isDirty"
         @click="saveProject"
       >
         {{ t('form.saveSettings') }}
@@ -403,6 +403,9 @@
       <v-spacer />
       <span v-if="formInitialized && !urlValid" class="text-caption text-error align-self-center">
         {{ t('form.urlNeeded') }}
+      </span>
+      <span v-else-if="!scheduleValid" class="text-caption text-error align-self-center">
+        {{ t('schedule.invalid') }}
       </span>
       <span v-else-if="isDirty" class="text-caption text-warning align-self-center">
         {{ t('form.unsavedHint') }}
@@ -463,6 +466,8 @@ const urlValid = computed(() => {
     return false
   }
 })
+const scheduleValid = ref(true)
+const canSave = computed(() => urlValid.value && scheduleValid.value)
 const chromiumDetected = ref(false)
 const chromiumPath = ref('')
 const formInitialized = ref(false)
@@ -820,7 +825,7 @@ watch([
 })
 
 // The project header shows the same save action while there are changes.
-defineExpose({ save: saveProject, saving, urlValid })
+defineExpose({ save: saveProject, saving, canSave })
 </script>
 
 <style scoped>

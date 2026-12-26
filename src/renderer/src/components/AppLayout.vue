@@ -7,36 +7,39 @@
       permanent
       class="border-e"
     >
-      <div class="pa-3">
-        <div class="mb-3 d-flex align-center justify-center" style="cursor: pointer" @click="router.push('/')">
-          <AppLogo />
-        </div>
+      <!-- Top: logo and new download, outside the scrolling list -->
+      <template #prepend>
+        <div class="px-3 pt-3">
+          <div class="mb-3 d-flex align-center justify-center" style="cursor: pointer" @click="router.push('/')">
+            <AppLogo />
+          </div>
 
-        <v-menu location="bottom start" offset="6">
-          <template #activator="{ props: menuProps }">
-            <v-btn
-              color="primary"
-              block
-              prepend-icon="mdi-plus"
-              append-icon="mdi-menu-down"
-              v-bind="menuProps"
-              class="mb-3"
-            >
-              {{ t('sidebar.newProject') }}
-            </v-btn>
-          </template>
-          <v-list density="compact" min-width="250">
-            <v-list-item prepend-icon="mdi-file-document-outline" @click="createNewProject">
-              <v-list-item-title>{{ t('wizard.empty') }}</v-list-item-title>
-              <v-list-item-subtitle>{{ t('wizard.emptyHint') }}</v-list-item-subtitle>
-            </v-list-item>
-            <v-list-item prepend-icon="mdi-auto-fix" @click="wizardOpen = true">
-              <v-list-item-title>{{ t('wizard.menu') }}</v-list-item-title>
-              <v-list-item-subtitle>{{ t('wizard.menuHint') }}</v-list-item-subtitle>
-            </v-list-item>
-          </v-list>
-        </v-menu>
-      </div>
+          <v-menu location="bottom start" offset="6">
+            <template #activator="{ props: menuProps }">
+              <v-btn
+                color="primary"
+                block
+                prepend-icon="mdi-plus"
+                append-icon="mdi-menu-down"
+                v-bind="menuProps"
+                class="mb-3"
+              >
+                {{ t('sidebar.newProject') }}
+              </v-btn>
+            </template>
+            <v-list density="compact" min-width="250">
+              <v-list-item prepend-icon="mdi-file-document-outline" @click="createNewProject">
+                <v-list-item-title>{{ t('wizard.empty') }}</v-list-item-title>
+                <v-list-item-subtitle>{{ t('wizard.emptyHint') }}</v-list-item-subtitle>
+              </v-list-item>
+              <v-list-item prepend-icon="mdi-auto-fix" @click="wizardOpen = true">
+                <v-list-item-title>{{ t('wizard.menu') }}</v-list-item-title>
+                <v-list-item-subtitle>{{ t('wizard.menuHint') }}</v-list-item-subtitle>
+              </v-list-item>
+            </v-list>
+          </v-menu>
+        </div>
+      </template>
 
       <Sidebar />
 

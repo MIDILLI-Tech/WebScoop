@@ -244,6 +244,7 @@
     "frequency": "Frequência",
     "cronExpression": "Expressão cron",
     "cronHint": "ex.: 0 2 * * * (diariamente às 2h)",
+    "invalid": "Agendamento inválido. Exemplo: 0 2 * * *",
     "nextRun": "Próxima execução",
     "incrementalOnly": "Baixar apenas arquivos alterados",
     "incrementalHint": "Ignorar arquivos que não mudaram desde o último download",
