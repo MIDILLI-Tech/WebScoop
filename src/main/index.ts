@@ -105,6 +105,11 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  // A file or link dropped on the window would replace the app
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (event.url !== mainWindow?.webContents.getURL()) event.preventDefault()
+  })
+
   // Load the app
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -127,7 +132,11 @@ function createWindow(): void {
 }
 
 function showMainWindow(): void {
-  if (!mainWindow) return
+  if (!mainWindow) {
+    // macOS keeps running without a window
+    if (crawlApi) createWindow()
+    return
+  }
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
@@ -341,10 +350,11 @@ function registerGlobalHandlers(): void {
           if (entry.isDirectory()) {
             items.push({ name: entry.name, path: fullPath, isDir: true, size: 0, children: await buildTree(fullPath) })
           } else {
-            const st = await stat(fullPath)
+            // A file that cannot be read must not hide the rest of its folder
+            const size = await stat(fullPath).then((st) => st.size, () => 0)
             totalFiles++
-            totalSize += st.size
-            items.push({ name: entry.name, path: fullPath, isDir: false, size: st.size })
+            totalSize += size
+            items.push({ name: entry.name, path: fullPath, isDir: false, size })
           }
         }
         return items.sort((a, b) => {
@@ -551,7 +561,9 @@ app.whenReady().then(() => {
 
   // Handle schedule triggers
   scheduler.on('schedule-trigger', async ({ projectId }) => {
-    mainWindow?.webContents.send('schedule:triggered', projectId)
+    if (mainWindow) mainWindow.webContents.send('schedule:triggered', projectId)
+    // macOS keeps running without a window; an active project is left alone
+    else crawlApi?.launchCrawl(projectId).catch(() => {})
   })
 
   app.on('activate', () => {
