@@ -5,9 +5,9 @@ import type { StateManager } from '../../core/state-manager'
 import { Crawler, type WarcExportResult } from '../../core/crawler'
 import { freeOutputDir } from '../../core/output-dir'
 import { captureAuthCookies } from '../../core/auth-manager'
-import type { CrawlProject, CrawlStats } from '../../core/types'
+import type { CrawlProject } from '../../core/types'
 import { mainT } from '../i18n'
-import { crawlFraction } from '../tray'
+import { crawlFraction, taskbarProgress } from '../tray'
 
 export interface CrawlHandlerCallbacks {
   /** Immediate refresh for start/pause/resume/cancel/completion. */
@@ -37,13 +37,17 @@ export function registerCrawlHandlers(
 ): CrawlHandlerApi {
   const activeCrawlers = new Map<string, Crawler>()
   const activeRuns = new Map<string, Promise<void>>()
-  const notifyStateChange = (): void => callbacks.onStateChange?.()
+  const notifyStateChange = (): void => {
+    updateTaskbarProgress()
+    callbacks.onStateChange?.()
+  }
 
   /** Mirror crawl progress on the taskbar/dock icon. */
-  function updateTaskbarProgress(stats: CrawlStats): void {
-    const win = getMainWindow()
-    if (!win) return
-    win.setProgressBar(crawlFraction(stats) || -1)
+  function updateTaskbarProgress(): void {
+    const progress = taskbarProgress(getActiveStates())
+    getMainWindow()?.setProgressBar(progress?.value || -1, {
+      mode: progress?.paused ? 'paused' : 'normal'
+    })
   }
 
   /** App icon for notifications in both dev (app path) and packaged (asar unpack) builds. */
@@ -161,10 +165,9 @@ export function registerCrawlHandlers(
       const cancelled = crawler.isCancelled()
       getMainWindow()?.webContents.send('crawl:event', projectId, { ...event, cancelled })
       if (event.type === 'stats-update') {
-        updateTaskbarProgress(event.data as CrawlStats)
+        updateTaskbarProgress()
         callbacks.onProgress?.()
       } else if (event.type === 'crawl-complete') {
-        getMainWindow()?.setProgressBar(-1)
         // Publish the WARC outcome before the completion event so the renderer
         // shows the archive path in the completion notice.
         const warc = crawler.getWarcResult()
@@ -178,7 +181,6 @@ export function registerCrawlHandlers(
         if (!cancelled) notifyComplete(projectId, warc)
         notifyStateChange()
       } else if (event.type === 'crawl-error') {
-        getMainWindow()?.setProgressBar(-1)
         if (!cancelled) notifyComplete(projectId)
         notifyStateChange()
       } else if (event.type === 'crawl-paused' || event.type === 'crawl-resumed') {
@@ -317,13 +319,13 @@ export function registerCrawlHandlers(
     })
   }
 
-  /** Projects that are paused or have pending URLs left from an earlier run. */
+  /** Projects that are paused or have pending URLs left from an earlier (also a failed) run. */
   function getPendingProjects(): CrawlProject[] {
     const pending: CrawlProject[] = []
     for (const project of stateManager.getAllProjects()) {
       if (project.status === 'paused') {
         pending.push(project)
-      } else if (project.status === 'idle' && stateManager.getPendingUrls(project.id).length > 0) {
+      } else if (['idle', 'error'].includes(project.status) && stateManager.getPendingUrls(project.id).length > 0) {
         pending.push(project)
       }
     }

@@ -56,6 +56,23 @@ export function getTrayTooltip(state: TrayState, t: TrayTranslate): string {
   return 'WebScoop'
 }
 
+/** A single & in a menu label is read as a keyboard shortcut and disappears. */
+const menuText = (text: string): string => text.replace(/&/g, '&&')
+
+/**
+ * Progress on the taskbar icon for all active downloads together; null when
+ * there is none. Paused ones count only while no other is running.
+ */
+export function taskbarProgress(
+  states: Array<{ paused: boolean; percent: number }>
+): { value: number; paused: boolean } | null {
+  const running = states.filter((state) => !state.paused)
+  const shown = running.length > 0 ? running : states
+  if (shown.length === 0) return null
+  const sum = shown.reduce((total, state) => total + state.percent, 0)
+  return { value: sum / shown.length / 100, paused: running.length === 0 }
+}
+
 /** Progress as in the project view: failed and skipped files are finished too. */
 export function crawlFraction(stats: CrawlStats | undefined): number {
   if (!stats) return 0
@@ -97,7 +114,7 @@ export function buildTrayMenuTemplate(
     for (const project of projects) {
       template.push({
         label: t('tray.itemStatus', {
-          project: project.name,
+          project: menuText(project.name),
           status: t(project.paused ? 'tray.paused' : 'tray.running')
         }),
         enabled: false

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { buildTrayMenuTemplate, getTrayTooltip, type TrayState, crawlFraction } from '../tray'
+import { buildTrayMenuTemplate, getTrayTooltip, type TrayState, crawlFraction, taskbarProgress } from '../tray'
 import { mainT } from '../i18n'
 
 const t = (key: string, params: Record<string, string> = {}): string => mainT('en', key, params)
@@ -127,4 +127,27 @@ describe('crawlFraction', () => {
     expect(crawlFraction({ ...stats, skippedUrls: 1 })).toBeCloseTo(0.75)
     expect(crawlFraction(undefined)).toBe(0)
   })
+})
+
+describe('taskbar progress', () => {
+  it('covers all running downloads and shows paused ones only on their own', () => {
+    const paused = { paused: true, percent: 90 }
+    expect(taskbarProgress([])).toBeNull()
+    expect(taskbarProgress([{ paused: false, percent: 20 }, { paused: false, percent: 60 }, paused])).toEqual({
+      value: 0.4,
+      paused: false
+    })
+    expect(taskbarProgress([paused])).toEqual({ value: 0.9, paused: true })
+  })
+})
+
+it('keeps an & in project names of the menu', () => {
+  const state: TrayState = {
+    lang: 'en',
+    projects: [{ id: '1', name: 'Tom & Jerry', paused: false, percent: 1 }],
+    runningCount: 1,
+    pausedCount: 0,
+    pendingCount: 0
+  }
+  expect(labels(buildTrayMenuTemplate(state, t, actions())).join()).toContain('Tom && Jerry')
 })
