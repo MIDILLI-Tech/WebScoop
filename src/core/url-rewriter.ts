@@ -314,7 +314,12 @@ export function urlToFilePath(url: string): string {
   }
 
   const host = parsed.hostname
-  let pathname = safeDecode(parsed.pathname)
+  // Decoded per segment: an encoded slash (%2F, %5C) must stay part of a name,
+  // or "/..%2F..%2Ffile" would be saved outside the output folder.
+  let pathname = parsed.pathname
+    .split('/')
+    .map((segment) => safeDecode(segment).replace(/[\\/]/g, '_'))
+    .join('/')
 
   // Handle query strings by hashing them into the filename
   if (parsed.search) {
@@ -328,7 +333,7 @@ export function urlToFilePath(url: string): string {
   }
 
   // If path ends with / or has no extension, assume it's an index page
-  if (pathname.endsWith('/') || !posix.extname(pathname)) {
+  if (pathname.endsWith('/') || posix.extname(pathname).length < 2) {
     pathname = posix.join(pathname, 'index.html')
   }
 
@@ -394,6 +399,8 @@ function sanitizeFilename(name: string): string {
   // Remove characters not allowed in file names
   // eslint-disable-next-line no-control-regex -- intentional: strip control chars
   let sanitized = name.replace(/[<>:"|?*\x00-\x1f]/g, '_')
+  // Windows cannot open folders whose name ends with a dot or space
+  sanitized = sanitized.replace(/[. ]+$/, (end) => '_'.repeat(end.length))
   // Windows reserved device names (CON, NUL, COM1, ...)
   if (WINDOWS_RESERVED.test(sanitized)) {
     sanitized = '_' + sanitized

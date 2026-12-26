@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
 import { resolveMirrorSite, startMirrorServer } from '../mirror-server'
 import { StateManager } from '../state-manager'
+import { urlToFilePath } from '../url-rewriter'
 import { defaultCrawlConfig, defaultStats, type CrawlConfig, type CrawlProject } from '../types'
 
 let dir: string
@@ -114,5 +115,11 @@ describe('names of saved files', () => {
     expect(answer.headers.get('content-type')).toBe('image/png')
     await answer.text()
     await server.close()
+  })
+
+  it('stay inside the output folder and can be opened on Windows', () => {
+    expect(urlToFilePath('http://h.test/..%2F..%2F..%2Fevil.js')).toBe('h.test/.._.._.._evil.js')
+    expect(urlToFilePath('http://h.test/a/..%5C..%5Cevil.js')).toBe('h.test/a/.._.._evil.js')
+    expect(urlToFilePath('http://h.test/wiki/Inc./x.png')).toBe('h.test/wiki/Inc_/x.png')
   })
 })

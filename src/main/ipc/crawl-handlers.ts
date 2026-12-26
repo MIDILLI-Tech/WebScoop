@@ -131,7 +131,7 @@ export function registerCrawlHandlers(
 
     // Auto-generate outputDir if empty
     if (!project.outputDir) {
-      const sanitized = (project.name || 'project').replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').toLowerCase()
+      const sanitized = (project.name || 'project').replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').replace(/\.+$/, '_').toLowerCase()
       const outputDir = freeOutputDir(
         join(appSettings.defaultOutputDir || app.getPath('downloads'), sanitized),
         stateManager.getAllProjects()
