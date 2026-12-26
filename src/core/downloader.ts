@@ -318,7 +318,7 @@ export class Downloader extends EventEmitter {
 
       // Retry transient server errors that returned a response body
       const retryableStatus =
-        !success && (response.statusCode >= 500 || response.statusCode === 429)
+        !success && (response.statusCode >= 500 || [408, 429].includes(response.statusCode))
       if (retryableStatus && retriesLeft > 0 && !this.cancelled) {
         if (response.file) unlink(response.file).catch(() => {})
         const pause = this.config.retryDelay * (this.config.retries - retriesLeft + 1)

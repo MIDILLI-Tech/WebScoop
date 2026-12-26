@@ -76,6 +76,9 @@ export class Crawler extends EventEmitter {
   private guessedUrls = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
+  private pausedAt = 0
+  /** Time spent paused; not part of the duration. */
+  private pausedMs = 0
   /** Pages saved (or being saved) in this run; enforces maxPages exactly. */
   private pagesSaved = 0
   /** Captured AJAX snapshots newly written to disk during this crawl. */
@@ -199,6 +202,14 @@ export class Crawler extends EventEmitter {
       }
     }
 
+    if (pendingUrls.length > 0 || (incremental && completedUrls.length > 0)) {
+      // Pages of other sites found earlier count for their limit. Links to
+      // pages are the entries whose two depths are the same.
+      this.externalPagesQueued = (['pending', 'completed', 'failed', 'skipped'] as const)
+        .flatMap((status) => this.stateManager.getUrlsByStatus(this.project.id, status))
+        .filter((known) => known.depth === known.pageDepth && this.filter.isExternal(known.url)).length
+    }
+
     if (pendingUrls.length > 0) {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
       this.restoreSavedFiles()
@@ -297,8 +308,7 @@ export class Crawler extends EventEmitter {
     }
 
     this.stats.endTime = new Date().toISOString()
-    this.stats.duration =
-      new Date(this.stats.endTime).getTime() - new Date(this.stats.startTime!).getTime()
+    this.stats.duration = this.activeTime()
 
     if (this.cancelled) {
       this.updateStatus('idle')
@@ -335,8 +345,21 @@ export class Crawler extends EventEmitter {
     this.emitEvent('crawl-complete', this.stats)
   }
 
+  /** Milliseconds since the start, without pauses. */
+  private activeTime(): number {
+    if (!this.stats.startTime) return 0
+    const now = this.pausedAt || Date.now()
+    return Math.max(0, now - Date.parse(this.stats.startTime) - this.pausedMs)
+  }
+
+  private endPause(): void {
+    if (this.pausedAt) this.pausedMs += Date.now() - this.pausedAt
+    this.pausedAt = 0
+  }
+
   pause(): void {
     this.paused = true
+    this.pausedAt ||= Date.now()
     this.downloader.pause()
     this.updateStatus('paused')
     this.log('info', 'Crawl paused')
@@ -345,6 +368,7 @@ export class Crawler extends EventEmitter {
 
   resume(): void {
     this.paused = false
+    this.endPause()
     this.downloader.resume()
     this.updateStatus('crawling')
     this.log('info', 'Crawl resumed')
@@ -360,6 +384,7 @@ export class Crawler extends EventEmitter {
   cancel(): void {
     this.cancelled = true
     this.paused = false
+    this.endPause()
     this.downloader.cancel()
     void this.renderer?.close() // ends page renders that are still running
     this.log('info', 'Crawl cancellation requested')
@@ -390,6 +415,7 @@ export class Crawler extends EventEmitter {
   getStats(): CrawlStats {
     return {
       ...this.stats,
+      duration: this.stats.endTime ? this.stats.duration : this.activeTime(),
       currentUrl: this.stats.currentUrl,
       downloadSpeed: this.downloader.speed
     }
@@ -920,7 +946,7 @@ export class Crawler extends EventEmitter {
         this.storage.register(response.url, savedPath)
         this.savedContentTypes.set(response.url, contentType)
 
-        this.stateManager.addUrl(this.project.id, response.url, pageUrl, depth)
+        this.stateManager.addUrl(this.project.id, response.url, pageUrl, depth, depth + 1)
         this.stateManager.updateUrlStatus(
           this.project.id,
           response.url,
@@ -1392,6 +1418,7 @@ export class Crawler extends EventEmitter {
 
   private emitStats(): void {
     this.stats.downloadSpeed = this.downloader.speed
+    this.stats.duration = this.activeTime()
     this.emitEvent('stats-update', this.stats)
   }
 

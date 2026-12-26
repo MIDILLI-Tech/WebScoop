@@ -4,6 +4,8 @@ import { mkdirSync } from 'node:fs'
 import type { CrawlProject, AppSettings, SavedFile } from './types'
 import { defaultAppSettings, normalizeUserAgent } from './types'
 
+export type UrlStatus = 'pending' | 'completed' | 'failed' | 'skipped'
+
 export interface KnownUrl {
   url: string
   parentUrl: string | null
@@ -240,7 +242,7 @@ export class StateManager {
   }
 
   /** URLs of the given status with the link depth they were found at. */
-  getUrlsByStatus(projectId: string, status: 'pending' | 'completed' | 'failed'): KnownUrl[] {
+  getUrlsByStatus(projectId: string, status: UrlStatus): KnownUrl[] {
     return this.db.prepare(`
       SELECT url, parent_url AS parentUrl, depth, COALESCE(page_depth, depth) AS pageDepth FROM urls
       WHERE project_id = ? AND status = ?
