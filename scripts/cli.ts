@@ -14,7 +14,7 @@
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { KnownUrl } from '../src/core/state-manager'
+import type { KnownUrl, UrlStatus } from '../src/core/state-manager'
 import { basename, join, resolve } from 'node:path'
 import { Crawler } from '../src/core/crawler'
 import { JsRenderer } from '../src/core/renderer'
@@ -44,10 +44,14 @@ interface CliOptions {
   warc: boolean
 }
 
+/** Longer waits overflow the timer, which then does not wait at all. */
+const MAX_TIMER_MS = 2 ** 31 - 1
+
 const USAGE = `Usage: npm run cli -- <url> [options]
 
 Options:
-  -o, --out <dir>          Output directory (default: ./webscoop-output/<host>)
+  -o, --out <dir>          Output directory (default: ./webscoop-output/<host>,
+                           with the port when the address has one)
   -d, --depth <n>          Max link depth (default: 3, 0 = unlimited)
   -p, --max-pages <n>      Max pages to download (default: 0 = unlimited)
   -c, --concurrency <n>    Parallel downloads (default: 4)
@@ -105,13 +109,26 @@ function parseArgs(argv: string[]): CliOptions {
       .map((s) => (s.startsWith('.') ? s : '.' + s))
 
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    const next = (): string => argv[++i] ?? ''
-    const number = (min = 0): number => {
+    // --depth=2 is the same as --depth 2
+    const [, arg, inlineValue] = /^(--[^=]+)=([\s\S]*)$/.exec(argv[i]) ?? [null, argv[i]]
+    let inlineUsed = false
+    const next = (): string => {
+      inlineUsed = true
+      const value = inlineValue ?? argv[i + 1]
+      // "-o --single" is a forgotten folder, not a folder named --single
+      if (!value?.trim() || (inlineValue === undefined && /^-\D/.test(value))) {
+        console.error(`Error: ${arg} needs a value`)
+        process.exit(1)
+      }
+      if (inlineValue === undefined) i++
+      return value
+    }
+    const number = (min = 0, max = Number.MAX_SAFE_INTEGER): number => {
       const raw = next()
-      const value = raw.trim() ? Number(raw) : NaN
-      if (Number.isFinite(value) && value >= min) return value
-      console.error(`Error: ${arg} needs a number of at least ${min}, got "${raw}"`)
+      const value = Number(raw)
+      if (Number.isFinite(value) && value >= min && value <= max) return value
+      const range = max < Number.MAX_SAFE_INTEGER ? `between ${min} and ${max}` : `of at least ${min}`
+      console.error(`Error: ${arg} needs a number ${range}, got "${raw}"`)
       process.exit(1)
     }
 
@@ -138,7 +155,7 @@ function parseArgs(argv: string[]): CliOptions {
         opts.concurrency = Math.floor(number(1))
         break
       case '--delay':
-        opts.delay = number()
+        opts.delay = number(0, MAX_TIMER_MS)
         break
       case '--speed-limit':
         opts.speedLimit = number()
@@ -148,7 +165,7 @@ function parseArgs(argv: string[]): CliOptions {
         opts.userAgent = next()
         break
       case '--timeout':
-        opts.timeout = number(1)
+        opts.timeout = number(1, Math.floor(MAX_TIMER_MS / 1000))
         break
       case '--retries':
         opts.retries = number()
@@ -196,6 +213,10 @@ function parseArgs(argv: string[]): CliOptions {
           process.exit(1)
         }
     }
+    if (inlineValue !== undefined && !inlineUsed) {
+      console.error(`Error: ${arg} does not take a value`)
+      process.exit(1)
+    }
   }
 
   return opts
@@ -230,7 +251,7 @@ class JsonStateStore {
     return this.getUrlsByStatus('', 'pending')
   }
 
-  getUrlsByStatus(_projectId: string, status: 'pending' | 'completed' | 'failed'): KnownUrl[] {
+  getUrlsByStatus(_projectId: string, status: UrlStatus): KnownUrl[] {
     return [...this.rows.entries()]
       .filter(([, r]) => r.status === status)
       .map(([url, r]) => ({
@@ -364,6 +385,7 @@ async function main(): Promise<void> {
     console.error(USAGE)
     process.exit(1)
   }
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(opts.url)) opts.url = `https://${opts.url}`
   let parsedUrl: URL
   try {
     parsedUrl = new URL(opts.url)
@@ -374,7 +396,8 @@ async function main(): Promise<void> {
   }
 
   if (!opts.out) {
-    opts.out = join('webscoop-output', parsedUrl.hostname)
+    // localhost:3000 and localhost:4000 are different sites
+    opts.out = join('webscoop-output', parsedUrl.host.replace(/:(?=\d+$)/, '_').replace(/[[\]:]/g, '_'))
   }
   opts.out = resolve(opts.out)
 
@@ -384,14 +407,16 @@ async function main(): Promise<void> {
     opts.maxPages = 1
   }
 
+  if (opts.chromiumPath && !existsSync(opts.chromiumPath)) {
+    console.error(`Error: no browser found at "${opts.chromiumPath}" (--chromium-path)`)
+    process.exit(1)
+  }
+
   mkdirSync(opts.out, { recursive: true })
 
   let chromiumPath = ''
   if (opts.jsRendering) {
-    chromiumPath =
-      opts.chromiumPath && existsSync(opts.chromiumPath)
-        ? opts.chromiumPath
-        : await JsRenderer.findChromiumPath()
+    chromiumPath = opts.chromiumPath || (await JsRenderer.findChromiumPath())
     if (!chromiumPath) {
       console.error('Error: no Chrome/Chromium found for --js. Install Chrome or pass --chromium-path.')
       process.exit(1)

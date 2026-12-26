@@ -107,7 +107,7 @@ All options:
 
 | Option | Description |
 | --- | --- |
-| `-o, --out <dir>` | Output directory (default `./webscoop-output/<host>`) |
+| `-o, --out <dir>` | Output directory (default `./webscoop-output/<host>`, or `<host>_<port>` when the address has a port) |
 | `-d, --depth <n>` | Max link depth (default 3, `0` = unlimited) |
 | `-p, --max-pages <n>` | Max pages (`0` = unlimited) |
 | `-c, --concurrency <n>` | Parallel downloads (default 4) |
