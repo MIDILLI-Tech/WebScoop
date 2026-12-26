@@ -52,6 +52,9 @@ function isTextContentType(contentType: string): boolean {
 const COOKIE_ATTRIBUTE_KEYS =
   /^(path|domain|expires|max-age|secure|httponly|samesite|partitioned)$/i
 
+/** Longest time a timer can wait; more would not wait at all. */
+const MAX_TIMER_MS = 2 ** 31 - 1
+
 /** Credential headers of the project; only for requests to its own host. */
 export function getAuthHeaders(config: Pick<CrawlConfig, 'auth'>): Record<string, string> {
   const auth = config.auth
@@ -97,6 +100,8 @@ export class Downloader extends EventEmitter {
   private delayWakers = new Set<() => void>()
   private paused = false
   private cancelled = false
+  /** robots.txt crawl-delay per host, and when its next request may start. */
+  private crawlDelays = new Map<string, { interval: number; next: number }>()
   private pauseWaiters: Array<() => void> = []
   private originHost = ''
   private totalBytesDownloaded = 0
@@ -161,6 +166,24 @@ export class Downloader extends EventEmitter {
     this.config.requestDelay = Math.max(0, Math.round(delayMs || 0))
   }
 
+  /** Keep this time between two requests to a host, however many run in parallel. */
+  setCrawlDelay(host: string, delayMs: number): void {
+    this.crawlDelays.set(host, { interval: delayMs, next: Date.now() + delayMs })
+  }
+
+  /** Wait for the request delay, or for the host's crawl-delay when it is longer. */
+  async waitForTurn(url: string): Promise<void> {
+    const requestDelay = this.config.requestDelay
+    const crawlDelay = this.crawlDelays.get(new URL(url).host)
+    if (!crawlDelay || crawlDelay.interval <= requestDelay) {
+      if (requestDelay > 0) await this.delay(requestDelay)
+      return
+    }
+    const start = Math.max(Date.now(), crawlDelay.next)
+    crawlDelay.next = start + crawlDelay.interval
+    await this.delay(start - Date.now())
+  }
+
   setDownloadSpeedLimit(kbps: number): void {
     this.config.downloadSpeedLimit = Math.max(0, Math.round(kbps || 0))
   }
@@ -175,10 +198,8 @@ export class Downloader extends EventEmitter {
       await this.waitWhilePaused()
       if (this.cancelled) return this.errorResult(url, 'Download cancelled')
 
-      if (this.config.requestDelay > 0) {
-        await this.delay(this.config.requestDelay)
-        if (this.cancelled) return this.errorResult(url, 'Download cancelled')
-      }
+      await this.waitForTurn(url)
+      if (this.cancelled) return this.errorResult(url, 'Download cancelled')
 
       return this.downloadWithRetry(url, extraHeaders ?? {}, this.config.retries)
     }) as Promise<DownloadResult>)
@@ -614,7 +635,7 @@ export class Downloader extends EventEmitter {
         this.delayWakers.delete(wake)
         resolve()
       }
-      const timer = setTimeout(wake, ms)
+      const timer = setTimeout(wake, Math.min(ms, MAX_TIMER_MS))
       this.delayWakers.add(wake)
     })
   }

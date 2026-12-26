@@ -58,7 +58,8 @@ export class Crawler extends EventEmitter {
   private filter: FilterEngine
   private storage: FileStorage
   private stateManager: StateManager
-  private robots: RobotsParser
+  /** robots.txt per origin, read when its first address is due. */
+  private robots = new Map<string, Promise<RobotsParser>>()
   private renderer: JsRenderer | null = null
   private stats: CrawlStats
   private paused = false
@@ -105,7 +106,6 @@ export class Crawler extends EventEmitter {
       this.config.maxExternalDepth ?? 0
     )
     this.storage = new FileStorage(project.outputDir)
-    this.robots = new RobotsParser()
     this.stats = { ...defaultStats() }
 
     // Forward downloader events and keep active slot state for UI
@@ -180,7 +180,7 @@ export class Crawler extends EventEmitter {
 
     // Fetch robots.txt
     if (this.config.respectRobotsTxt) {
-      await this.fetchRobots()
+      await this.robotsFor(this.project.url)
     }
 
     // Check for resume state
@@ -473,19 +473,23 @@ export class Crawler extends EventEmitter {
       return
     }
 
-    // Check robots.txt
-    if (this.config.respectRobotsTxt && !this.robots.isAllowed(url)) {
-      this.log('debug', `Blocked by robots.txt: ${url}`)
-      this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'robots.txt')
-      this.stats.skippedUrls++
-      return
-    }
-
     // Check filters
     if (!this.filter.shouldCrawl(url, depth, isStartPage)) {
       this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'filtered')
       this.stats.skippedUrls++
       return
+    }
+
+    // Check robots.txt (after the filters: it may have to be downloaded)
+    if (this.config.respectRobotsTxt) {
+      const robots = await this.robotsFor(url)
+      if (this.cancelled) return
+      if (!robots.isAllowed(url)) {
+        this.log('debug', `Blocked by robots.txt: ${url}`)
+        this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'robots.txt')
+        this.stats.skippedUrls++
+        return
+      }
     }
 
     try {
@@ -520,7 +524,7 @@ export class Crawler extends EventEmitter {
         this.filter.shouldCrawl(url, pageDepth, isStartPage)
       ) {
         // The delay (also robots.txt crawl-delay) applies to rendered pages too.
-        await this.delay(this.config.requestDelay)
+        await this.downloader.waitForTurn(url)
         if (this.cancelled) return
         try {
           rendered = await this.renderer.render(
@@ -1346,21 +1350,35 @@ export class Crawler extends EventEmitter {
     }
   }
 
-  private async fetchRobots(): Promise<void> {
-    try {
-      const parsed = new URL(this.project.url)
-      const robotsUrl = `${parsed.protocol}//${parsed.host}/robots.txt`
-      const buffer = await this.downloader.getBuffer(robotsUrl)
-      this.robots.parse(robotsUrl, buffer.toString('utf-8'), this.config.userAgent)
+  /** Rules of the site an address belongs to; without a robots.txt all is allowed. */
+  private robotsFor(url: string): Promise<RobotsParser> {
+    const { origin, host } = new URL(url)
+    let robots = this.robots.get(origin)
+    if (!robots) {
+      robots = this.fetchRobots(origin, host)
+      this.robots.set(origin, robots)
+    }
+    return robots
+  }
 
-      const delay = this.robots.getCrawlDelay()
-      if (delay > 0 && delay > this.config.requestDelay) {
-        this.config.requestDelay = delay
-        this.log('info', `robots.txt crawl-delay applied: ${delay}ms`)
+  private async fetchRobots(origin: string, host: string): Promise<RobotsParser> {
+    const robots = new RobotsParser()
+    try {
+      const robotsUrl = `${origin}/robots.txt`
+      const buffer = await this.downloader.getBuffer(robotsUrl)
+      robots.parse(robotsUrl, buffer.toString('utf-8'), this.config.userAgent)
+
+      const delay = robots.getCrawlDelay()
+      if (delay > 0) {
+        this.downloader.setCrawlDelay(host, delay)
+        if (delay > this.config.requestDelay) {
+          this.log('info', `robots.txt crawl-delay applied for ${host}: ${delay}ms`)
+        }
       }
     } catch {
-      this.log('debug', 'No robots.txt found or failed to fetch')
+      this.log('debug', `No robots.txt found or failed to fetch: ${origin}`)
     }
+    return robots
   }
 
   private updateStatus(status: CrawlProject['status']): void {
