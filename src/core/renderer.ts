@@ -5,6 +5,7 @@ import type { CrawlConfig } from './types'
 
 export interface CapturedApiResponse {
   url: string
+  method: string
   status: number
   contentType: string
   body: string
@@ -71,6 +72,12 @@ function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).hostname : ''
 }
 
+/** POST answers must not stand in for what a GET of the same address returns. */
+export function preferGetResponses(responses: CapturedApiResponse[]): CapturedApiResponse[] {
+  const readable = new Set(responses.filter((r) => r.method === 'GET').map((r) => r.url))
+  return responses.filter((r) => r.method === 'GET' || !readable.has(r.url))
+}
+
 /** Longest wait for a page to finish its requests. */
 const IDLE_TIMEOUT = 20_000
 
@@ -94,6 +101,7 @@ export class JsRenderer {
   /** Credential headers (lower-case names) and the only host they are sent to. */
   private authHeaders: Record<string, string> = {}
   private authHost = ''
+  private timeout = 30_000
   /** Hosts that got the cookies; the site may have renewed them since. */
   private sessions = new Map<string, Promise<void>>()
 
@@ -102,6 +110,7 @@ export class JsRenderer {
     // login-protected and SPA pages render as the real user sees them.
     this.userAgent = config.userAgent || ''
     this.cookieHeader = getAuthCookies(config)
+    this.timeout = config.timeout ?? 30_000
     this.sessions.clear()
     this.captureAjax = config.captureAjax === true
     this.authHeaders = Object.fromEntries(
@@ -179,7 +188,9 @@ export class JsRenderer {
           if (resourceType !== 'xhr' && resourceType !== 'fetch') return
           const responseUrl = res.url()
           if (!responseUrl) return
-          if (seenResponses.has(responseUrl)) {
+          const method = res.request().method().toUpperCase()
+          const key = `${method} ${responseUrl}`
+          if (seenResponses.has(key)) {
             skippedApiResponses.duplicate++
             return
           }
@@ -193,13 +204,13 @@ export class JsRenderer {
             skippedApiResponses.nonText++
             return
           }
-          seenResponses.add(responseUrl)
+          seenResponses.add(key)
           pendingResponseTasks.push(
             res
               .text()
               .then((body) => {
                 if (body.length > 0) {
-                  capturedResponses.push({ url: responseUrl, status, contentType, body })
+                  capturedResponses.push({ url: responseUrl, method, status, contentType, body })
                 }
               })
               .catch(() => {})
@@ -211,7 +222,7 @@ export class JsRenderer {
       const response = await page
         .goto(url, {
           waitUntil: 'domcontentloaded',
-          timeout: 30_000
+          timeout: this.timeout
         })
         .catch((err: Error) => {
           // Chromium starts a download instead of showing a page
@@ -251,7 +262,7 @@ export class JsRenderer {
         html,
         finalUrl: response?.url() || url,
         resources: [...new Set(interceptedResources)],
-        apiResponses: capturedResponses,
+        apiResponses: preferGetResponses(capturedResponses),
         skippedApiResponses
       }
     } finally {
