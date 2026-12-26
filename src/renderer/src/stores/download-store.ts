@@ -111,6 +111,8 @@ export const useDownloadStore = defineStore('download', () => {
   const justCompleted = ref<Set<string>>(new Set())
   /** Latest WARC export outcome per project (path shown in the UI). */
   const warcMap = ref<Record<string, WarcExportInfo>>({})
+  /** Why the last newly created project could not start; empty when none. */
+  const startError = ref('')
   const _elapsedTimers = new Map<string, ReturnType<typeof setInterval>>()
   const maxLogEntries = 10_000
 
@@ -362,6 +364,20 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  /**
+   * Start a project that was just created. The caller navigates away, so a
+   * failure is kept here for the app-wide notice instead of being thrown.
+   */
+  async function startNewProject(projectId: string): Promise<void> {
+    try {
+      await startCrawl(projectId)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      // Electron wraps errors thrown by the main process in its own prefix.
+      startError.value = message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+    }
+  }
+
   async function pauseCrawl(projectId: string): Promise<void> {
     await window.api.pauseCrawl(projectId)
   }
@@ -425,6 +441,8 @@ export const useDownloadStore = defineStore('download', () => {
     hydrateActiveCrawls,
     loadPersistedLogs,
     restoreLastRun,
+    startError,
+    startNewProject,
     getElapsed,
     getRunningCount,
     getLogs,

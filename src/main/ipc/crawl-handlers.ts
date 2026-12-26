@@ -118,16 +118,17 @@ export function registerCrawlHandlers(
       throw new Error('Crawl is already running for this project')
     }
 
+    const appSettings = stateManager.getAppSettings()
+
     // Auto-generate outputDir if empty
     if (!project.outputDir) {
       const sanitized = (project.name || 'project').replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').toLowerCase()
-      const outputDir = join(app.getPath('downloads'), sanitized)
+      const outputDir = join(appSettings.defaultOutputDir || app.getPath('downloads'), sanitized)
       stateManager.updateProject(projectId, { outputDir })
       project = { ...project, outputDir }
     }
 
     // Apply global app-settings overrides: saved Chromium path, sandbox opt-out and proxy
-    const appSettings = stateManager.getAppSettings()
     const config = { ...project.config }
     if (appSettings.chromiumPath) {
       config.chromiumPath = appSettings.chromiumPath

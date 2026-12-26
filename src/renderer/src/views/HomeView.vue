@@ -141,7 +141,8 @@ const totalSize = computed(() => projectStore.projects.reduce((sum, p) => sum + 
 
 async function quickCreate(): Promise<void> {
   if (!canQuickCreate.value) return
-  const raw = quickUrl.value.trim()
+  // Pasting a full URL behind the prefilled "https://" doubles the scheme.
+  const raw = quickUrl.value.trim().replace(/^https?:\/\/(?=https?:\/\/)/i, '')
   const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
   let hostname: string
   try {
@@ -159,11 +160,9 @@ async function quickCreate(): Promise<void> {
     config: { maxDepth: 1, maxPages: 1 }
   })
   if (project) {
+    // Auto-start before navigating so the project opens on its status tab
+    await downloadStore.startNewProject(project.id)
     router.push(`/project/${project.id}`)
-    // Auto-start the download after creating the project
-    try {
-      await downloadStore.startCrawl(project.id)
-    } catch { /* ignore – user can start manually from project view */ }
   }
 }
 

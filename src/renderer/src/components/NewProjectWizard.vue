@@ -166,9 +166,6 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
-
-  <!-- The project exists by then, so the dialog is already closed. -->
-  <v-snackbar v-model="showStartError" color="error" timeout="6000">{{ startError }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
@@ -218,8 +215,6 @@ const concurrency = ref(4)
 const urlError = ref('')
 const createError = ref('')
 const creating = ref(false)
-const startError = ref('')
-const showStartError = ref(false)
 
 const outputDir = computed(() => projectOutputDir(baseDir.value, projectName()))
 
@@ -345,14 +340,7 @@ async function createProject(start: boolean): Promise<void> {
       config
     })
     open.value = false
-    if (start) {
-      try {
-        await downloadStore.startCrawl(project.id)
-      } catch (err) {
-        startError.value = err instanceof Error ? err.message : String(err)
-        showStartError.value = true
-      }
-    }
+    if (start) await downloadStore.startNewProject(project.id)
     router.push(`/project/${project.id}`)
   } catch (err) {
     createError.value = err instanceof Error ? err.message : String(err)

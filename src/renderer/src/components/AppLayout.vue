@@ -67,6 +67,15 @@
   </v-layout>
 
   <NewProjectWizard v-model="wizardOpen" />
+
+  <v-snackbar
+    :model-value="!!downloadStore.startError"
+    color="error"
+    timeout="8000"
+    @update:model-value="downloadStore.startError = ''"
+  >
+    {{ downloadStore.startError }}
+  </v-snackbar>
 </template>
 
 <script setup lang="ts">
@@ -74,12 +83,14 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
+import { useDownloadStore } from '../stores/download-store'
 import Sidebar from './Sidebar.vue'
 import AppLogo from './AppLogo.vue'
 import NewProjectWizard from './NewProjectWizard.vue'
 
 const { t } = useI18n()
 const router = useRouter()
+const downloadStore = useDownloadStore()
 const route = useRoute()
 const projectStore = useProjectStore()
 const drawer = ref(true)

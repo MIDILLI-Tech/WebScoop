@@ -18,6 +18,7 @@ const log = (message: string, url?: string) => ({ level: 'info' as const, messag
 const saved = log('WARC archive saved: /d/site.warc.gz (12 responses, 1.0 KB)', '/d/site.warc.gz')
 
 const api = {
+  startCrawl: vi.fn(),
   getProjectLogs: vi.fn(),
   updateProject: vi.fn(),
   isBrowserServerRunning: vi.fn(),
@@ -52,6 +53,16 @@ describe('restoreLastRun', () => {
     const store = useDownloadStore()
     await store.restoreLastRun({ id: 'p', status: 'completed', stats })
     expect(store.getWarcInfo('p')).toBeNull()
+  })
+})
+
+describe('startNewProject', () => {
+  it('keeps the reason when the download cannot start', async () => {
+    api.startCrawl.mockRejectedValue(new Error("Error invoking remote method 'crawl:start': Error: disk full"))
+    const store = useDownloadStore()
+    await store.startNewProject('p')
+    expect(store.startError).toBe('disk full')
+    expect(store.isRunning('p')).toBe(false)
   })
 })
 
