@@ -137,6 +137,21 @@ export class Crawler extends EventEmitter {
   async start(): Promise<void> {
     if (this.processing) return
     this.processing = true
+    try {
+      await this.run()
+    } catch (err) {
+      // For example a full disk: do not stay "crawling" forever.
+      this.log('error', `Crawl stopped: ${errorMessage(err)}`)
+      this.updateStatus('error')
+      this.emitEvent('crawl-error', this.stats)
+      throw err
+    } finally {
+      this.processing = false
+      await this.renderer?.close()
+    }
+  }
+
+  private async run(): Promise<void> {
     this.cancelled = false
     this.paused = false
     this.warc = null
@@ -280,16 +295,9 @@ export class Crawler extends EventEmitter {
       await this.finalizeWarc()
     }
 
-    // Cleanup
-    if (this.renderer) {
-      await this.renderer.close()
-    }
-
     this.stats.endTime = new Date().toISOString()
     this.stats.duration =
       new Date(this.stats.endTime).getTime() - new Date(this.stats.startTime!).getTime()
-
-    this.processing = false
 
     if (this.cancelled) {
       this.updateStatus('idle')

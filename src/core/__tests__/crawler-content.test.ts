@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateRawSync, gzipSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Crawler } from '../crawler'
 import { resolveMirrorSite, startMirrorServer } from '../mirror-server'
 import { FilterEngine } from '../filters'
@@ -240,5 +240,18 @@ describe('later runs', () => {
     expect(sm.getSavedFiles('p1').map((file) => file.localPath.split('/').pop()).sort()).toEqual([
       'a.html', 'index.html', 'late.html'
     ])
+  })
+
+  it('does not stay "crawling" when a run breaks off', async () => {
+    const project = createProject()
+    vi.spyOn(sm, 'clearProjectUrls').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    const crawler = new Crawler(project, sm)
+    const events: string[] = []
+    crawler.on('crawl-event', (event) => events.push(event.type))
+    await expect(crawler.start()).rejects.toThrow('disk full')
+    expect(sm.getProject('p1')?.status).toBe('error')
+    expect(events).toContain('crawl-error')
   })
 })

@@ -184,6 +184,7 @@ export function registerCrawlHandlers(
         notifyStateChange()
       } else if (event.type === 'crawl-error') {
         getMainWindow()?.setProgressBar(-1)
+        if (!cancelled) notifyComplete(projectId)
         notifyStateChange()
       } else if (event.type === 'crawl-paused' || event.type === 'crawl-resumed') {
         notifyStateChange()
@@ -195,7 +196,8 @@ export function registerCrawlHandlers(
     })
 
     // Start crawling (async, don't await)
-    const run = crawler.start().finally(() => {
+    // (a failure is reported through the 'crawl-error' event)
+    const run = crawler.start().catch(() => {}).finally(() => {
       activeCrawlers.delete(projectId)
       activeRuns.delete(projectId)
       notifyStateChange()

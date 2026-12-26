@@ -13,7 +13,7 @@
  *   npm run cli -- https://example.com --js --no-sandbox    # only if Chromium cannot start with sandbox
  *   npm run cli -- https://example.com -o D:\mirrors\ex -d 5 -c 8
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { KnownUrl } from '../src/core/state-manager'
 import { basename, join, resolve } from 'node:path'
 import { Crawler } from '../src/core/crawler'
@@ -349,7 +349,9 @@ class JsonStateStore {
 
   private flushNow(): void {
     try {
-      writeFileSync(this.file, JSON.stringify([...this.rows.entries()], null, 1))
+      // Ctrl+C in the middle of writing must not destroy the saved state
+      writeFileSync(`${this.file}.tmp`, JSON.stringify([...this.rows.entries()], null, 1))
+      renameSync(`${this.file}.tmp`, this.file)
     } catch { /* best-effort */ }
   }
 }
