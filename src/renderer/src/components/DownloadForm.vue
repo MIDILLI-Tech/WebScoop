@@ -606,7 +606,7 @@ onMounted(async () => {
     if (project.config) {
       Object.assign(form.value.config, project.config)
       // Convert maxFileSize from bytes to MB for display
-      form.value.config.maxFileSize = Math.round((project.config.maxFileSize || 104857600) / (1024 * 1024))
+      form.value.config.maxFileSize = Math.round((project.config.maxFileSize ?? 104857600) / (1024 * 1024))
       form.value.config.timeout = Math.round((project.config.timeout || 30000) / 1000)
       if (project.config.auth) Object.assign(form.value.config.auth, project.config.auth)
       if (project.config.filters) Object.assign(form.value.config.filters, project.config.filters)

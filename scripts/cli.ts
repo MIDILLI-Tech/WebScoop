@@ -100,13 +100,20 @@ function parseArgs(argv: string[]): CliOptions {
   const list = (value: string): string[] =>
     value
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => s.trim().toLowerCase())
       .filter(Boolean)
       .map((s) => (s.startsWith('.') ? s : '.' + s))
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     const next = (): string => argv[++i] ?? ''
+    const number = (min = 0): number => {
+      const raw = next()
+      const value = raw.trim() ? Number(raw) : NaN
+      if (Number.isFinite(value) && value >= min) return value
+      console.error(`Error: ${arg} needs a number of at least ${min}, got "${raw}"`)
+      process.exit(1)
+    }
 
     switch (arg) {
       case '-h':
@@ -120,34 +127,38 @@ function parseArgs(argv: string[]): CliOptions {
         break
       case '-d':
       case '--depth':
-        opts.depth = Number(next())
+        opts.depth = number()
         break
       case '-p':
       case '--max-pages':
-        opts.maxPages = Number(next())
+        opts.maxPages = number()
         break
       case '-c':
       case '--concurrency':
-        opts.concurrency = Number(next())
+        opts.concurrency = Math.floor(number(1))
         break
       case '--delay':
-        opts.delay = Number(next())
+        opts.delay = number()
         break
       case '--speed-limit':
-        opts.speedLimit = Number(next())
+        opts.speedLimit = number()
         break
       case '-u':
       case '--user-agent':
         opts.userAgent = next()
         break
       case '--timeout':
-        opts.timeout = Number(next())
+        opts.timeout = number(1)
         break
       case '--retries':
-        opts.retries = Number(next())
+        opts.retries = number()
         break
       case '--domain':
         opts.domain = next() as CliOptions['domain']
+        if (!['same-host', 'same-domain', 'any'].includes(opts.domain)) {
+          console.error(`Error: --domain must be same-host, same-domain or any, got "${opts.domain}"`)
+          process.exit(1)
+        }
         break
       case '--include-ext':
         opts.includeExt = list(next())
@@ -209,6 +220,10 @@ class JsonStateStore {
     } catch {
       this.rows = new Map()
     }
+  }
+
+  hasUrl(_projectId: string, url: string): boolean {
+    return this.rows.has(url)
   }
 
   getPendingUrls(): KnownUrl[] {

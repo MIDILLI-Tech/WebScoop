@@ -51,6 +51,19 @@ function isTextContentType(contentType: string): boolean {
 const COOKIE_ATTRIBUTE_KEYS =
   /^(path|domain|expires|max-age|secure|httponly|samesite|partitioned)$/i
 
+/** Credential headers of the project; only for requests to its own host. */
+export function getAuthHeaders(config: Pick<CrawlConfig, 'auth'>): Record<string, string> {
+  const auth = config.auth
+  if (!auth || auth.type === 'none') return {}
+
+  if (auth.type === 'basic' && auth.username) {
+    const encoded = Buffer.from(`${auth.username}:${auth.password || ''}`).toString('base64')
+    return { Authorization: `Basic ${encoded}` }
+  }
+
+  return auth.headers || {}
+}
+
 export class Downloader extends EventEmitter {
   private queue: PQueue
   private cookieJar = new CookieJar()
@@ -183,8 +196,8 @@ export class Downloader extends EventEmitter {
       const trimmedLine = line.trim()
       if (!trimmedLine) continue
 
-      // Full Set-Cookie line (possibly including the header name)
-      if (/^set-cookie\s*:/i.test(trimmedLine) || (trimmedLine.includes(';') && this.looksLikeSetCookie(trimmedLine))) {
+      // Full Set-Cookie line including the header name
+      if (/^set-cookie\s*:/i.test(trimmedLine)) {
         const raw = trimmedLine.replace(/^set-cookie\s*:/i, '').trim()
         try {
           this.cookieJar.setCookieSync(raw, url)
@@ -192,7 +205,8 @@ export class Downloader extends EventEmitter {
         continue
       }
 
-      // Browser-devtools style "name=value; name2=value2" pairs
+      // "name=value; name2=value2" pairs; attributes such as Path=/ stay with
+      // the cookie before them
       for (const part of trimmedLine.split(';')) {
         const frag = part.trim()
         if (!frag) continue
@@ -218,13 +232,6 @@ export class Downloader extends EventEmitter {
     while (this.paused && !this.cancelled) {
       await new Promise<void>((resolve) => this.pauseWaiters.push(resolve))
     }
-  }
-
-  private looksLikeSetCookie(line: string): boolean {
-    const firstPair = line.split(';')[0] || ''
-    const eq = firstPair.indexOf('=')
-    if (eq <= 0) return false
-    return !COOKIE_ATTRIBUTE_KEYS.test(firstPair.slice(0, eq).trim())
   }
 
   private async downloadWithRetry(
@@ -324,7 +331,7 @@ export class Downloader extends EventEmitter {
       'Accept-Language': 'en-US,en;q=0.5',
       'Accept-Encoding': 'gzip, deflate, br',
       ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-      ...(parsed.hostname === this.originHost ? this.getAuthHeaders() : {}),
+      ...(parsed.hostname === this.originHost ? getAuthHeaders(this.config) : {}),
       ...extraHeaders
     }
 
@@ -339,12 +346,9 @@ export class Downloader extends EventEmitter {
 
     const statusCode = res.statusCode
 
-    // Capture cookies
-    const setCookies = res.headers['set-cookie']
-    if (Array.isArray(setCookies)) {
-      for (const raw of setCookies) {
-        try { this.cookieJar.setCookieSync(raw, url) } catch { /* skip */ }
-      }
+    // Capture cookies (undici returns a plain string when there is only one)
+    for (const raw of [res.headers['set-cookie'] ?? []].flat()) {
+      try { this.cookieJar.setCookieSync(raw, url) } catch { /* skip */ }
     }
 
     // Redirects
@@ -485,18 +489,6 @@ export class Downloader extends EventEmitter {
     if (file === undefined) return null
     this.streamedFiles.delete(url)
     return file
-  }
-
-  private getAuthHeaders(): Record<string, string> {
-    const auth = this.config.auth
-    if (!auth || auth.type === 'none') return {}
-
-    if (auth.type === 'basic' && auth.username) {
-      const encoded = Buffer.from(`${auth.username}:${auth.password || ''}`).toString('base64')
-      return { Authorization: `Basic ${encoded}` }
-    }
-
-    return auth.headers || {}
   }
 
   private errorResult(url: string, error: string): DownloadResult {

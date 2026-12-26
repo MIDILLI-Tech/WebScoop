@@ -1,4 +1,5 @@
 import puppeteer, { type Browser, type CookieData, type Page } from 'puppeteer-core'
+import { getAuthHeaders } from './downloader'
 import type { CrawlConfig } from './types'
 
 export interface CapturedApiResponse {
@@ -65,14 +66,21 @@ export function isCapturableApiContentType(contentType: string): boolean {
   )
 }
 
+function hostOf(url: string): string {
+  return URL.canParse(url) ? new URL(url).hostname : ''
+}
+
 export class JsRenderer {
   private browser: Browser | null = null
   private chromiumPath = ''
   private cookieHeader = ''
   private userAgent = ''
   private captureAjax = false
+  /** Credential headers (lower-case names) and the only host they are sent to. */
+  private authHeaders: Record<string, string> = {}
+  private authHost = ''
 
-  async launch(config: CrawlConfig): Promise<void> {
+  async launch(config: CrawlConfig, siteUrl = ''): Promise<void> {
     const args = buildBrowserArgs(config)
 
     // Carry the crawl's identity + auth session into the headless browser so
@@ -80,6 +88,10 @@ export class JsRenderer {
     this.userAgent = config.userAgent || ''
     this.cookieHeader = config.auth?.cookies || ''
     this.captureAjax = config.captureAjax === true
+    this.authHeaders = Object.fromEntries(
+      Object.entries(getAuthHeaders(config)).map(([name, value]) => [name.toLowerCase(), value])
+    )
+    this.authHost = hostOf(siteUrl)
 
     // Prefer a user-configured Chromium path; fall back to auto-detection.
     this.chromiumPath = await this.resolveChromiumPath(config)
@@ -105,7 +117,8 @@ export class JsRenderer {
     }
   }
 
-  async render(url: string, waitTime: number): Promise<RenderResult> {
+  /** `sendCookies` must be false for pages of other sites. */
+  async render(url: string, waitTime: number, sendCookies = true): Promise<RenderResult> {
     if (!this.browser) {
       throw new Error('JS renderer is not started')
     }
@@ -121,7 +134,7 @@ export class JsRenderer {
       page = await this.browser.newPage()
 
       // Share auth cookies + User-Agent before navigating
-      await this.applySession(page, url)
+      await this.applySession(page, url, sendCookies)
 
       // Intercept network requests to capture dynamically loaded resources
       await page.setRequestInterception(true)
@@ -131,7 +144,7 @@ export class JsRenderer {
         if (['image', 'stylesheet', 'script', 'font', 'media'].includes(type)) {
           interceptedResources.push(resourceUrl)
         }
-        req.continue()
+        req.continue(this.withAuth(resourceUrl, req.headers()))
       })
 
       // Optionally snapshot XHR/fetch API responses as static data
@@ -205,18 +218,26 @@ export class JsRenderer {
     }
   }
 
-  private async applySession(page: Page, url: string): Promise<void> {
+  /** Add the credentials for the project's host; a redirect must not carry them on. */
+  private withAuth(
+    url: string,
+    headers: Record<string, string>
+  ): { headers?: Record<string, string> } {
+    const names = Object.keys(this.authHeaders)
+    if (names.length === 0) return {}
+    if (hostOf(url) === this.authHost) return { headers: { ...headers, ...this.authHeaders } }
+    const kept = Object.entries(headers).filter(
+      ([name, value]) => this.authHeaders[name.toLowerCase()] !== value
+    )
+    return kept.length < Object.keys(headers).length ? { headers: Object.fromEntries(kept) } : {}
+  }
+
+  private async applySession(page: Page, url: string, sendCookies: boolean): Promise<void> {
     if (this.userAgent) {
       await page.setUserAgent(this.userAgent).catch(() => {})
     }
-    if (!this.cookieHeader) return
-
-    let hostname: string
-    try {
-      hostname = new URL(url).hostname
-    } catch {
-      return
-    }
+    const hostname = hostOf(url)
+    if (!this.cookieHeader || !sendCookies || !hostname) return
 
     // Accepts browser-style pairs ("sid=x; theme=dark") and raw Set-Cookie
     // lines; attribute fragments are skipped.

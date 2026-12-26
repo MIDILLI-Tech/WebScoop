@@ -224,7 +224,8 @@ describe('pages with <base href>', () => {
 it('counts the waiting files of a resumed crawl from the start', async () => {
   site({})
   const project = createProject()
-  for (let i = 0; i < 10; i++) sm.addUrl('p1', `${project.url}n${i}.html`, null, 1)
+  sm.addUrl('p1', project.url, null, 0)
+  for (let i = 0; i < 9; i++) sm.addUrl('p1', `${project.url}n${i}.html`, null, 1)
   const crawler = new Crawler(project, sm)
   const totals: number[] = []
   crawler.on('crawl-event', (event) => {

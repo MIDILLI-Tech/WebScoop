@@ -224,6 +224,13 @@ export class StateManager {
     return result.changes
   }
 
+  /** Whether the URL belongs to the last crawl of the project, in any status. */
+  hasUrl(projectId: string, url: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM urls WHERE project_id = ? AND url = ?')
+      .get(projectId, url)
+  }
+
   getPendingUrls(projectId: string): KnownUrl[] {
     return this.getUrlsByStatus(projectId, 'pending')
   }

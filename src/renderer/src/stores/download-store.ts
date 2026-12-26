@@ -260,12 +260,14 @@ export const useDownloadStore = defineStore('download', () => {
         _stopElapsedTimer(projectId)
         runningProjects.value.delete(projectId)
         pausedProjects.value.add(projectId)
+        _refreshProjectRow(projectId)
         break
       case 'crawl-resumed':
         _startElapsedTimer(projectId)
         runningProjects.value.add(projectId)
         pausedProjects.value.delete(projectId)
         stoppedProjects.value.delete(projectId)
+        _refreshProjectRow(projectId)
         break
     }
   }

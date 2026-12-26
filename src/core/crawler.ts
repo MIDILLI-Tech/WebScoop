@@ -149,7 +149,7 @@ export class Crawler extends EventEmitter {
     if (this.config.enableJsRendering) {
       try {
         this.renderer = new JsRenderer()
-        await this.renderer.launch(this.config)
+        await this.renderer.launch(this.config, this.project.url)
         this.log('info', 'JS renderer initialized')
         if (this.config.chromiumNoSandbox === true) {
           this.log('warn', 'Chromium sandbox is disabled by settings.')
@@ -167,8 +167,13 @@ export class Crawler extends EventEmitter {
     }
 
     // Check for resume state
-    const pendingUrls = this.stateManager.getPendingUrls(this.project.id)
-    const completedUrls = this.stateManager.getCompletedUrls(this.project.id)
+    // The state belongs to another site when the project's address was changed.
+    const address = new URL(this.project.url).href
+    const sameSite = [this.project.url, address, address.replace(/\/$/, '')].some((url) =>
+      this.stateManager.hasUrl(this.project.id, url)
+    )
+    const pendingUrls = sameSite ? this.stateManager.getPendingUrls(this.project.id) : []
+    const completedUrls = sameSite ? this.stateManager.getCompletedUrls(this.project.id) : []
     const incremental = this.project.schedule?.incrementalOnly === true
     this.finalUrls.clear()
     if (pendingUrls.length > 0 || incremental) {
@@ -179,9 +184,14 @@ export class Crawler extends EventEmitter {
 
     if (pendingUrls.length > 0) {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
-      this.queue.markSeen(completedUrls)
       this.restoreSavedFiles()
-      for (const pu of pendingUrls) {
+      this.queue.markSeen(completedUrls.filter((url) => this.storage.isRestored(url)))
+      // Files that are gone (deleted, or the project got a new folder) are
+      // downloaded again.
+      const missing = this.stateManager
+        .getUrlsByStatus(this.project.id, 'completed')
+        .filter(({ url }) => !this.storage.isRestored(url))
+      for (const pu of [...pendingUrls, ...missing]) {
         this.queue.enqueue({
           url: pu.url,
           parentUrl: pu.parentUrl,
@@ -475,7 +485,8 @@ export class Crawler extends EventEmitter {
 
       // Incremental mode: conditional request for previously completed URLs
       let extraHeaders: Record<string, string> | undefined
-      if (this.project.schedule?.incrementalOnly === true) {
+      // (only while its file exists, or a 304 would leave it missing)
+      if (this.project.schedule?.incrementalOnly === true && this.storage.isRestored(url)) {
         const validators = this.stateManager.getUrlValidators(this.project.id, url)
         if (validators && validators.status === 'completed') {
           if (validators.etag) {
@@ -495,7 +506,11 @@ export class Crawler extends EventEmitter {
         this.filter.shouldCrawl(url, pageDepth, isStartPage)
       ) {
         try {
-          rendered = await this.renderer.render(url, this.config.jsRenderWaitTime)
+          rendered = await this.renderer.render(
+            url,
+            this.config.jsRenderWaitTime,
+            !this.filter.isExternal(url)
+          )
         } catch (err) {
           if (this.cancelled) return
           this.recordRenderFailure(url, err instanceof Error ? err.message : String(err))
@@ -545,7 +560,7 @@ export class Crawler extends EventEmitter {
           return
         }
         if (!result.success) {
-          this.handleFailure(url, result.error || 'Download failed')
+          this.handleFailure(url, result.error || `HTTP ${result.statusCode}`)
           return
         }
         this.recordFinalUrl(url, result.finalUrl)
@@ -1207,6 +1222,7 @@ export class Crawler extends EventEmitter {
       this.log('debug', `Interrupted by cancel: ${url}`)
       return
     }
+    this.downloader.discardBuffer(url) // body of an error page
     this.stats.failedUrls++
     this.stateManager.updateUrlStatus(this.project.id, url, 'failed', undefined, undefined, undefined, error)
     this.log('error', `Failed: ${url} — ${error}`)
