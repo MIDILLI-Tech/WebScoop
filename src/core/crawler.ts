@@ -187,6 +187,8 @@ export class Crawler extends EventEmitter {
     if (pendingUrls.length > 0) {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
       this.restoreSavedFiles()
+      // Pages saved before the interruption count for the page limit.
+      this.pagesSaved = [...this.savedContentTypes.values()].filter((mime) => mime.includes('html')).length
       this.queue.markSeen(completedUrls.filter((url) => this.storage.isRestored(url)))
       // Files that are gone (deleted, or the project got a new folder) are
       // downloaded again.
@@ -221,10 +223,11 @@ export class Crawler extends EventEmitter {
         retries: 0
       })
       // Keep the depth each URL was found at, or every run would reach deeper.
-      for (const { url, depth, pageDepth } of this.stateManager.getUrlsByStatus(
-        this.project.id,
-        'completed'
-      )) {
+      // Failed ones are tried again: an unchanged page does not list its links.
+      const known = (['completed', 'failed'] as const).flatMap((status) =>
+        this.stateManager.getUrlsByStatus(this.project.id, status)
+      )
+      for (const { url, depth, pageDepth } of known) {
         this.queue.enqueue({
           url,
           parentUrl: null,
@@ -291,7 +294,7 @@ export class Crawler extends EventEmitter {
     if (this.cancelled) {
       this.updateStatus('idle')
       this.log('info', 'Crawl cancelled')
-    } else if (this.stats.failedUrls > 0 && this.stats.downloadedUrls === 0) {
+    } else if (this.stats.failedUrls > 0 && this.stats.downloadedUrls === 0 && !this.stats.unchangedUrls) {
       this.updateStatus('error')
       this.log('error', 'Crawl completed with all failures')
     } else {
@@ -556,6 +559,7 @@ export class Crawler extends EventEmitter {
         const result = await this.downloader.download(url, extraHeaders)
         if (result.notModified) {
           this.stats.skippedUrls++
+          this.stats.unchangedUrls = (this.stats.unchangedUrls ?? 0) + 1
           // Unchanged pages are part of the copy and count for the page limit.
           if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
           this.log('debug', `Unchanged (304): ${url}`)
@@ -1254,6 +1258,13 @@ export class Crawler extends EventEmitter {
     }
     this.downloader.discardBuffer(url) // body of an error page
     this.stats.failedUrls++
+    if (this.project.schedule?.incrementalOnly === true && this.storage.isRestored(url)) {
+      // Update run: the copy on disk stays part of the mirror.
+      if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
+      this.log('error', `Failed: ${url} — ${error}. Keeping the saved copy.`)
+      this.emitStats()
+      return
+    }
     this.stateManager.updateUrlStatus(this.project.id, url, 'failed', undefined, undefined, undefined, error)
     this.log('error', `Failed: ${url} — ${error}`)
     this.emitStats()

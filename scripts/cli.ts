@@ -230,7 +230,7 @@ class JsonStateStore {
     return this.getUrlsByStatus('', 'pending')
   }
 
-  getUrlsByStatus(_projectId: string, status: 'pending' | 'completed'): KnownUrl[] {
+  getUrlsByStatus(_projectId: string, status: 'pending' | 'completed' | 'failed'): KnownUrl[] {
     return [...this.rows.entries()]
       .filter(([, r]) => r.status === status)
       .map(([url, r]) => ({

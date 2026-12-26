@@ -208,3 +208,37 @@ describe('server answers', () => {
     expect(times[1] - times[0]).toBeGreaterThanOrEqual(950)
   })
 })
+
+describe('later runs', () => {
+  it('counts pages of the interrupted run for the page limit', async () => {
+    handler = (path, res) =>
+      html(res, path === '/' ? '<a href="/a.html">a</a><a href="/b.html">b</a>' : path)
+    const project = createProject({ maxPages: 2, concurrency: 1 })
+    await crawl(project)
+    sm.addUrl('p1', `${project.url}b.html`, project.url, 1)
+    sm.updateUrlStatus('p1', `${project.url}b.html`, 'pending')
+    await crawl(project)
+    expect(savedFiles()).toEqual(['a.html', 'index.html'])
+  })
+
+  it('updates keep the saved copy of a failing page and retry failed ones', async () => {
+    let run = 1
+    handler = (path, res, req) => {
+      if (path === '/') {
+        if (req.headers['if-none-match']) return void res.writeHead(304).end()
+        return html(res, '<a href="/a.html">a</a><a href="/late.html">late</a>', { etag: '"1"' })
+      }
+      if (path === (run === 1 ? '/late.html' : '/a.html')) return send(res, 'text/plain', 'down', 500)
+      html(res, path)
+    }
+    const project = createProject({}, true)
+    await crawl(project)
+    expect(savedFiles()).toEqual(['a.html', 'index.html'])
+    run = 2
+    await crawl(project)
+    expect(savedFiles()).toEqual(['a.html', 'index.html', 'late.html'])
+    expect(sm.getSavedFiles('p1').map((file) => file.localPath.split('/').pop()).sort()).toEqual([
+      'a.html', 'index.html', 'late.html'
+    ])
+  })
+})

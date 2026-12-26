@@ -240,7 +240,7 @@ export class StateManager {
   }
 
   /** URLs of the given status with the link depth they were found at. */
-  getUrlsByStatus(projectId: string, status: 'pending' | 'completed'): KnownUrl[] {
+  getUrlsByStatus(projectId: string, status: 'pending' | 'completed' | 'failed'): KnownUrl[] {
     return this.db.prepare(`
       SELECT url, parent_url AS parentUrl, depth, COALESCE(page_depth, depth) AS pageDepth FROM urls
       WHERE project_id = ? AND status = ?

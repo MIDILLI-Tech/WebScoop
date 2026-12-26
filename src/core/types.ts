@@ -91,6 +91,8 @@ export interface CrawlStats {
   downloadedUrls: number
   failedUrls: number
   skippedUrls: number
+  /** Files of an update run that did not change on the server (HTTP 304). */
+  unchangedUrls?: number
   totalBytes: number
   filesDownloaded: number
   /** Pages where JS rendering failed and fell back to a static download. */
