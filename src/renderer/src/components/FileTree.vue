@@ -197,15 +197,15 @@ async function refreshTree(): Promise<void> {
 }
 
 function openRootDir(): void {
-  if (props.outputDir) window.api.openExternal(props.outputDir)
+  if (props.outputDir) window.api.openExternal(props.outputDir).catch(downloadStore.reportError)
 }
 
 function openFolder(folderPath: string): void {
-  window.api.openExternal(folderPath)
+  window.api.openExternal(folderPath).catch(downloadStore.reportError)
 }
 
 function openFile(filePath: string): void {
-  window.api.openExternal(filePath)
+  window.api.openExternal(filePath).catch(downloadStore.reportError)
 }
 
 function openIndexInBrowser(): void {

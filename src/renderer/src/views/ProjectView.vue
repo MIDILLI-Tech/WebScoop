@@ -361,7 +361,7 @@ async function onFormStarted(): Promise<void> {
 
 function openOutputDir(): void {
   if (project.value?.outputDir) {
-    window.api.openExternal(project.value.outputDir)
+    window.api.openExternal(project.value.outputDir).catch(downloadStore.reportError)
   }
 }
 

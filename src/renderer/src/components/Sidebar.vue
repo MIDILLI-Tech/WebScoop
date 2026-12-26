@@ -204,7 +204,7 @@ async function openContextProjectFolder(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
   if (!project?.outputDir) return
-  window.api.openExternal(project.outputDir)
+  window.api.openExternal(project.outputDir).catch(downloadStore.reportError)
 }
 
 async function openContextProjectInBrowser(): Promise<void> {
@@ -237,7 +237,7 @@ async function startContextProject(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
   if (!project) return
-  await downloadStore.startCrawl(project.id).catch((err) => console.error('Failed to start crawl:', err))
+  await downloadStore.startCrawl(project.id).catch(downloadStore.reportError)
 }
 
 async function pauseContextProject(): Promise<void> {

@@ -161,6 +161,8 @@ async function quickCreate(): Promise<void> {
     // Auto-start before navigating so the project opens on its status tab
     await downloadStore.startNewProject(project.id)
     router.push(`/project/${project.id}`)
+  } catch (err) {
+    downloadStore.reportError(err)
   } finally {
     creating.value = false
   }

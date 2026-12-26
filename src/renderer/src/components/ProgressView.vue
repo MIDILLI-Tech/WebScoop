@@ -410,6 +410,7 @@ const statusColor = computed(() => {
   if (downloadStore.isStopped(props.projectId)) return 'orange'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'primary'
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'primary'
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'error'
   return 'grey'
 })
 
@@ -419,6 +420,7 @@ const statusIcon = computed(() => {
   if (downloadStore.isStopped(props.projectId)) return 'mdi-stop-circle-outline'
   if (stats.value.downloaded > 0 && stats.value.queued === 0) return 'mdi-check-circle-outline'
   if (projectStore.getProjectById(props.projectId)?.status === 'completed') return 'mdi-check-circle-outline'
+  if (projectStore.getProjectById(props.projectId)?.status === 'error') return 'mdi-alert-circle-outline'
   return 'mdi-clock-outline'
 })
 
