@@ -16,7 +16,11 @@ export interface KnownUrl {
 export class StateManager {
   private db: Database.Database
 
-  constructor(dbPath: string) {
+  /** `defaultLanguage` applies until the user has saved settings. */
+  constructor(
+    dbPath: string,
+    private readonly defaultLanguage = 'en'
+  ) {
     // Ensure directory exists
     mkdirSync(join(dbPath, '..'), { recursive: true })
     this.db = new Database(dbPath)
@@ -362,14 +366,15 @@ export class StateManager {
   }
 
   getAppSettings(): AppSettings {
+    const defaults = { ...defaultAppSettings(), language: this.defaultLanguage }
     const json = this.getSetting('app_settings')
-    if (!json) return defaultAppSettings()
+    if (!json) return defaults
     try {
-      const merged = { ...defaultAppSettings(), ...JSON.parse(json) }
+      const merged = { ...defaults, ...JSON.parse(json) }
       merged.defaultUserAgent = normalizeUserAgent(merged.defaultUserAgent)
       return merged
     } catch {
-      return defaultAppSettings()
+      return defaults
     }
   }
 

@@ -11,7 +11,7 @@ import type { AppSettings } from '../core/types'
 import { registerProjectHandlers } from './ipc/project-handlers'
 import { registerCrawlHandlers, type CrawlHandlerApi } from './ipc/crawl-handlers'
 import { registerScheduleHandlers } from './ipc/schedule-handlers'
-import { mainT } from './i18n'
+import { detectLocale, mainT } from './i18n'
 import { buildTrayMenuTemplate, crawlFraction, getTrayTooltip, type TrayState } from './tray'
 
 // Isolated profile for automated UI checks and screenshots.
@@ -494,7 +494,7 @@ app.whenReady().then(() => {
   })
 
   // Initialize state
-  stateManager = new StateManager(getDbPath())
+  stateManager = new StateManager(getDbPath(), detectLocale(app.getPreferredSystemLanguages()))
   scheduler = new Scheduler()
   currentSettings = stateManager.getAppSettings()
 
