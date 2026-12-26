@@ -140,4 +140,26 @@ describe('links', () => {
     // The missing /favicon.ico is no failure, and tel: is no download.
     expect(sm.getUrlStats('p1')).toMatchObject({ completed: 2, failed: 0, skipped: 1 })
   })
+
+  it('reads quoted CSS addresses, SVG files and noscript, but not visible text', async () => {
+    handler = (path, res) => {
+      if (path === '/') {
+        return html(res, `<style>a{background:url("/my pic (1).png")}</style><img src="/art/a.svg">
+          <noscript><img src="/lazy.png"></noscript><p title="x"">&lt;a href="/lazy.png"&gt; url(/lazy.png)</p><a href="/art/b.html"">b</a>`)
+      }
+      if (path === '/art/a.svg') return send(res, 'image/svg+xml', '<svg><image xlink:href="/in.png"/></svg>')
+      if (path === '/art/b.html') return html(res, 'b')
+      send(res, 'image/png', 'PNG')
+    }
+    await crawl(createProject())
+    expect(savedFiles()).toEqual([
+      'art/a.svg', 'art/b.html', 'in.png', 'index.html', 'lazy.png', 'my pic (1).png'
+    ])
+    const page = read('index.html')
+    expect(page).toContain('url("./my%20pic%20%281%29.png")')
+    expect(page).toContain('<img src="./lazy.png">')
+    expect(page).toContain('&lt;a href="/lazy.png"&gt; url(/lazy.png)')
+    expect(page).toContain('href="./art/b.html"')
+    expect(read('art/a.svg')).toContain('xlink:href="../in.png"')
+  })
 })

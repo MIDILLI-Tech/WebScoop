@@ -2,10 +2,11 @@ import { load, type CheerioAPI } from 'cheerio'
 import type { DiscoveredUrl, ResourceType } from '../types'
 import { guessResourceType } from '../filters'
 import { parseSrcset } from './srcset-parser'
-import { refreshTarget } from '../url-rewriter'
+import { findCssUrls, refreshTarget } from '../url-rewriter'
 
 export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
-  const $ = load(html)
+  // scriptingEnabled: false also reads the fallback content of <noscript>
+  const $ = load(html, { scriptingEnabled: false })
   const urls: DiscoveredUrl[] = []
   const base = resolveBaseUrl($, baseUrl)
 
@@ -149,10 +150,7 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   $('[style]').each((_, el) => {
     const style = $(el).attr('style')
     if (style) {
-      const matches = style.matchAll(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi)
-      for (const m of matches) {
-        push(urls, m[1], 'image', base, 'style')
-      }
+      for (const url of findCssUrls(style)) push(urls, url, 'image', base, 'style')
     }
   })
 
@@ -160,10 +158,7 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   $('style').each((_, el) => {
     const css = $(el).text()
     if (css) {
-      const matches = css.matchAll(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi)
-      for (const m of matches) {
-        push(urls, m[1], 'image', base, 'style')
-      }
+      for (const url of findCssUrls(css)) push(urls, url, 'image', base, 'style')
       for (const m of css.matchAll(/@import\s+(['"])([^'"]+)\1/gi)) {
         push(urls, m[2], 'css', base, 'style')
       }

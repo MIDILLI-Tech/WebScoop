@@ -1067,7 +1067,8 @@ export class Crawler extends EventEmitter {
       const mime = this.savedContentTypes.get(url) || ''
       const isHtml = mime.includes('html') || /\.x?html?$/i.test(localPath)
       const isCss = mime.includes('css') || /\.css$/i.test(localPath)
-      if (!isHtml && !isCss) continue
+      const isSvg = mime.includes('svg') || /\.svg$/i.test(localPath)
+      if (!isHtml && !isCss && !isSvg) continue
       const baseUrl = this.baseUrlOf(url)
       // The redirect target itself may not be saved: point it at this file.
       const pageLookup = (target: string): string | null =>
@@ -1090,7 +1091,8 @@ export class Crawler extends EventEmitter {
         // Mappings store output-root-relative paths; resolve before reading.
         const absoluteFile = join(this.storage.root, localPath)
         const content = await readFile(absoluteFile, 'utf-8')
-        let rewritten = isHtml
+        if (isSvg && content.includes('\uFFFD')) continue // not UTF-8, or compressed
+        let rewritten = isHtml || isSvg
           ? rewriteHtml(content, baseUrl, pageLookup, isLocalLink)
           : rewriteCss(content, baseUrl, pageLookup, isLocalLink)
 

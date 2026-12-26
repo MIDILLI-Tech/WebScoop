@@ -35,7 +35,6 @@ export function rewriteHtml(
   isLocalLink?: LocalLinkCheck
 ): string {
   let context = createContext(pageUrl, urlToLocalPath, isLocalLink)
-  let result = html
 
   const base = context.fromPath
     ? resolveLocalBase(html, pageUrl, context.fromPath, urlToLocalPath, !!isLocalLink)
@@ -43,6 +42,22 @@ export function rewriteHtml(
   if (base) {
     context = { ...context, baseUrl: base.url, fromPath: base.localPath }
   }
+
+  const result = html.replace(MARKUP, (part) => (part.startsWith('<!--') ? part : rewriteMarkup(part, context)))
+  return base
+    ? result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
+    : result
+}
+
+/**
+ * Comments, whole <script> and <style> elements, and single tags. Text between
+ * them is left alone: a page may show an example such as href="/about".
+ */
+const MARKUP =
+  /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
+
+function rewriteMarkup(markup: string, context: RewriteContext): string {
+  let result = markup
 
   // Rewrite tag attributes: href, src, poster, data, action, background.
   // The <base> tag itself is replaced last.
@@ -86,12 +101,7 @@ export function rewriteHtml(
       })
     )
   })
-  result = dropCorsAttributes(result)
-
-  if (base) {
-    result = result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
-  }
-  return result
+  return dropCorsAttributes(result)
 }
 
 /** Address in the content of a refresh tag such as "0; url=/next.html". */
@@ -214,11 +224,21 @@ function rewriteCssImports(css: string, context: RewriteContext): string {
   )
 }
 
+/** url(plain) or url("quoted"); only quoted ones may hold spaces and brackets. */
+const CSS_URL = /url\(\s*(?:(&quot;|&#39;|['"])([^\n]*?)\1|([^'")\s]+))\s*\)/gi
+
+/** Addresses of all url() references in CSS. */
+export function findCssUrls(css: string): string[] {
+  return [...css.matchAll(CSS_URL)].map((match) => match[2] ?? match[3]).filter(Boolean)
+}
+
 function rewriteCssUrls(content: string, context: RewriteContext): string {
   // Quotes inside style="..." attributes are written as &quot;
   return content.replace(
-    /url\(\s*(&quot;|&#39;|['"]?)([^'")\s]+?)\1\s*\)/gi,
-    (full, quote, rawUrl) => {
+    CSS_URL,
+    (full, quote = '', quoted, plain) => {
+      const rawUrl = quoted ?? plain
+      if (!rawUrl) return full
       const value = decodeAttribute(rawUrl)
       const rewritten = rewriteUrl(value, context)
       return rewritten === value ? full : `url(${quote}${rewritten}${quote})`

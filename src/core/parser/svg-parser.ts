@@ -1,5 +1,6 @@
 import { load } from 'cheerio'
 import type { DiscoveredUrl } from '../types'
+import { findCssUrls } from '../url-rewriter'
 
 export function parseSvg(svg: string, baseUrl: string): DiscoveredUrl[] {
   const urls: DiscoveredUrl[] = []
@@ -38,10 +39,7 @@ export function parseSvg(svg: string, baseUrl: string): DiscoveredUrl[] {
 }
 
 function extractCssUrls(css: string, baseUrl: string, urls: DiscoveredUrl[]): void {
-  const matches = css.matchAll(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi)
-  for (const m of matches) {
-    push(urls, m[1], baseUrl)
-  }
+  for (const url of findCssUrls(css)) push(urls, url, baseUrl)
 }
 
 function push(urls: DiscoveredUrl[], rawUrl: string, baseUrl: string): void {

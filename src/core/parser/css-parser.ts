@@ -1,6 +1,7 @@
 import postcss from 'postcss'
 import valueParser from 'postcss-value-parser'
 import type { DiscoveredUrl } from '../types'
+import { findCssUrls } from '../url-rewriter'
 
 export function parseCss(css: string, baseUrl: string): DiscoveredUrl[] {
   const urls: DiscoveredUrl[] = []
@@ -15,9 +16,9 @@ export function parseCss(css: string, baseUrl: string): DiscoveredUrl[] {
 
     // Walk @import rules
     root.walkAtRules('import', (rule) => {
-      const match = rule.params.match(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/i)
-      if (match) {
-        resolveAndPush(urls, match[1], baseUrl, '@import')
+      const [imported] = findCssUrls(rule.params)
+      if (imported) {
+        resolveAndPush(urls, imported, baseUrl, '@import')
       } else {
         // @import "file.css" or @import 'file.css'
         const strMatch = rule.params.match(/['"]([^'"]+)['"]/i)
@@ -30,10 +31,7 @@ export function parseCss(css: string, baseUrl: string): DiscoveredUrl[] {
     // @font-face blocks, so no separate font-face pass is needed.
   } catch {
     // If postcss fails, fall back to regex
-    const matches = css.matchAll(/url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi)
-    for (const m of matches) {
-      resolveAndPush(urls, m[1], baseUrl, 'css:regex-fallback')
-    }
+    for (const url of findCssUrls(css)) resolveAndPush(urls, url, baseUrl, 'css:regex-fallback')
 
     const importMatches = css.matchAll(/@import\s+['"]([^'"]+)['"]/gi)
     for (const m of importMatches) {
@@ -52,7 +50,7 @@ function extractUrlsFromValue(
 ): void {
   const parsed = valueParser(value)
   parsed.walk((node) => {
-    if (node.type === 'function' && node.value === 'url') {
+    if (node.type === 'function' && node.value.toLowerCase() === 'url') {
       const inner = valueParser.stringify(node.nodes).trim()
       const cleaned = inner.replace(/^['"]|['"]$/g, '')
       if (cleaned && !cleaned.startsWith('data:')) {
