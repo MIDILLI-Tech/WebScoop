@@ -17,6 +17,9 @@ const MULTI_LABEL_SUFFIXES = new Set([
   'com.tw', 'co.il', 'com.sa'
 ])
 
+/** Extensions that usually serve HTML pages with links to follow. */
+const PAGE_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.php', '.asp', '.aspx', '.jsp'])
+
 export class FilterEngine {
   private config: FilterConfig
   private maxDepth: number
@@ -72,7 +75,9 @@ export class FilterEngine {
       if (ext && this.config.excludeExtensions.includes(ext)) return false
     }
     if (this.config.includeExtensions.length > 0) {
-      if (ext && !this.config.includeExtensions.includes(ext)) return false
+      // Pages are still visited to find the wanted files behind them;
+      // shouldPersist() keeps them out of the saved result.
+      if (ext && !this.config.includeExtensions.includes(ext) && !PAGE_EXTENSIONS.has(ext)) return false
     }
 
     // URL pattern filters

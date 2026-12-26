@@ -88,6 +88,13 @@ describe('FilterEngine.shouldCrawl', () => {
     expect(f.shouldCrawl('https://example.com/file.html', 1)).toBe(true)
   })
 
+  it('visits pages behind extension includes without saving them', () => {
+    const images = new FilterEngine(config({ includeExtensions: ['.png'] }), 3, 0, 'same-host', 'https://example.com/')
+    expect(images.shouldCrawl('https://example.com/gallery.html', 1)).toBe(true)
+    expect(images.shouldPersist('https://example.com/gallery.html', 'text/html')).toBe(false)
+    expect(images.shouldCrawl('https://example.com/app.js', 1)).toBe(false)
+  })
+
   it('applies include patterns', () => {
     expect(f.shouldCrawl('https://evil.com/page', 1)).toBe(false)
   })
