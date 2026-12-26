@@ -519,6 +519,9 @@ export class Crawler extends EventEmitter {
         !this.hasReachedPageLimit() &&
         this.filter.shouldCrawl(url, pageDepth, isStartPage)
       ) {
+        // The delay (also robots.txt crawl-delay) applies to rendered pages too.
+        await this.delay(this.config.requestDelay)
+        if (this.cancelled) return
         try {
           rendered = await this.renderer.render(
             url,

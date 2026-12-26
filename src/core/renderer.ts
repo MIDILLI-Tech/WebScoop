@@ -71,6 +71,9 @@ function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).hostname : ''
 }
 
+/** Longest wait for a page to finish its requests. */
+const IDLE_TIMEOUT = 20_000
+
 /**
  * Chromium wraps images, JSON and text in a viewer page of its own, which must
  * not be saved in their place. 404 pages are kept: single-page apps on static
@@ -152,6 +155,9 @@ export class JsRenderer {
       // Share auth cookies + User-Agent before navigating
       await this.applySession(page, url, sendCookies)
 
+      // An open alert() would block the page forever
+      page.on('dialog', (dialog) => void dialog.dismiss().catch(() => {}))
+
       // Intercept network requests to capture dynamically loaded resources
       await page.setRequestInterception(true)
       page.on('request', (req) => {
@@ -201,7 +207,7 @@ export class JsRenderer {
       // Navigate
       const response = await page
         .goto(url, {
-          waitUntil: 'networkidle0',
+          waitUntil: 'domcontentloaded',
           timeout: 30_000
         })
         .catch((err: Error) => {
@@ -216,6 +222,9 @@ export class JsRenderer {
       if (response && !isRenderedPage(response.status(), response.headers()['content-type'])) {
         return null
       }
+
+      // Pages that poll their server never become idle; save them as they are
+      await page.waitForNetworkIdle({ idleTime: 500, timeout: IDLE_TIMEOUT }).catch(() => {})
 
       // Extra wait for JS rendering
       if (waitTime > 0) {
@@ -283,10 +292,12 @@ export class JsRenderer {
       if (eq <= 0) continue
       const name = frag.slice(0, eq).trim()
       if (!name || COOKIE_ATTRIBUTE.test(name)) continue
-      cookies.push({ name, value: frag.slice(eq + 1).trim(), domain: hostname, path: '/' })
+      const secure = new URL(url).protocol === 'https:'
+      cookies.push({ name, value: frag.slice(eq + 1).trim(), domain: hostname, path: '/', secure })
     }
-    if (cookies.length > 0) {
-      await page.browserContext().setCookie(...cookies).catch(() => {})
+    // One by one: the browser refuses all of them when one is not valid
+    for (const cookie of cookies) {
+      await page.browserContext().setCookie(cookie).catch(() => {})
     }
   }
 

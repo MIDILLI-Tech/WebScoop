@@ -255,3 +255,27 @@ describe('later runs', () => {
     expect(events).toContain('crawl-error')
   })
 })
+
+describe('JS rendering', () => {
+  it('survives dialogs, polling pages and cookies the browser refuses, and keeps the delay', async () => {
+    const cookies: string[] = []
+    const times: number[] = []
+    handler = (path, res, req) => {
+      if (path === '/poll') return void setTimeout(() => res.end('1'), 200)
+      cookies.push(req.headers.cookie ?? '')
+      times.push(Date.now())
+      html(res, path === '/'
+        ? '<script>alert(1);document.write(\'<a href="/poll.html">p</a>\')</script>'
+        : '<script>document.write("JS"+"OK");setInterval(()=>fetch("/poll"),100)</script>')
+    }
+    const project = createProject({
+      enableJsRendering: true, jsRenderWaitTime: 0, concurrency: 1, requestDelay: 1500,
+      auth: { type: 'none', cookies: '__Secure-a=1; plain=2' }
+    })
+    const started = Date.now()
+    await crawl(project)
+    expect(read('poll.html')).toContain('JSOK')
+    expect(cookies[0]).toContain('plain=2')
+    expect(times[0] - started).toBeGreaterThanOrEqual(1400)
+  }, 90_000)
+})
