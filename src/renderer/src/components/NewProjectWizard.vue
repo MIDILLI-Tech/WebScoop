@@ -1,14 +1,14 @@
 <template>
   <v-dialog v-model="open" max-width="620" scrollable>
     <v-card>
-      <v-card-title class="d-flex align-center px-6 pt-4 pb-2">
-        <v-icon icon="mdi-auto-fix" color="primary" class="mr-2" />
+      <v-card-title class="d-flex align-center bg-primary pl-6 pr-2 py-1">
+        <v-icon icon="mdi-auto-fix" size="20" class="mr-2" />
         <span class="text-subtitle-1 font-weight-bold">{{ t('wizard.title') }}</span>
         <v-spacer />
-        <v-btn icon="mdi-close" variant="text" size="small" @click="open = false" />
+        <v-btn icon="mdi-close" variant="text" size="small" :aria-label="t('common.close')" @click="open = false" />
       </v-card-title>
 
-      <v-card-text class="px-6">
+      <v-card-text class="px-6 pt-4">
         <p class="text-body-2 text-medium-emphasis mb-4">{{ t('wizard.intro') }}</p>
 
         <v-text-field

@@ -151,14 +151,9 @@ async function quickCreate(): Promise<void> {
     return
   }
 
-  // Quick grab = single page + its assets (predictable scope). Full-site
-  // mirroring belongs in the project config; partial config is merged over
-  // defaults by the project:create handler.
-  const project = await projectStore.createProject({
-    url: normalizedUrl,
-    name: hostname,
-    config: { maxDepth: 1, maxPages: 1 }
-  })
+  // No config: the project:create handler applies the same defaults as for
+  // any new project, so the whole site is downloaded.
+  const project = await projectStore.createProject({ url: normalizedUrl, name: hostname })
   if (project) {
     // Auto-start before navigating so the project opens on its status tab
     await downloadStore.startNewProject(project.id)

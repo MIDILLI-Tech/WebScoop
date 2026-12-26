@@ -19,6 +19,7 @@
           v-model="form.url"
           :label="t('project.url')"
           :hint="t('project.urlHint')"
+          :error-messages="isDirty && !urlValid ? t('form.urlNeeded') : undefined"
           persistent-hint
           prepend-inner-icon="mdi-link"
           placeholder="https://example.com"
@@ -56,42 +57,50 @@
     </v-row>
 
     <!-- Quick Presets -->
-    <div class="mb-2 mt-2">
+    <div class="mt-2">
       <span class="text-caption text-medium-emphasis">{{ t('form.presets') }}</span>
-      <div class="d-flex ga-2 mt-1">
-        <v-chip
+      <div class="d-flex flex-wrap ga-2 mt-1">
+        <v-tooltip
           v-for="preset in presets"
           :key="preset.key"
-          size="small"
-          variant="outlined"
-          @click="applyPreset(preset.key)"
+          location="bottom"
+          max-width="320"
+          open-delay="250"
+          content-class="info-tooltip"
         >
-          {{ preset.label }}
-        </v-chip>
+          <template #activator="{ props: tooltipProps }">
+            <v-chip
+              v-bind="tooltipProps"
+              size="small"
+              :variant="activePreset === preset.key ? 'flat' : 'outlined'"
+              :color="activePreset === preset.key ? 'primary' : undefined"
+              @click="usePreset(preset)"
+            >
+              {{ preset.label }}
+            </v-chip>
+          </template>
+          <div class="font-weight-bold mb-1">{{ preset.label }}</div>
+          <div>{{ preset.hint }}</div>
+        </v-tooltip>
       </div>
     </div>
+    <v-divider class="mt-4 mb-2" />
+
+    <v-snackbar v-model="showPresetNotice" color="success" timeout="6000">
+      <div class="font-weight-bold">{{ t('form.presetApplied', { name: loadedPreset?.label }) }}</div>
+      <div>{{ loadedPreset?.hint }}</div>
+    </v-snackbar>
 
     <!-- Tabbed options -->
     <v-tabs v-model="activeTab" color="primary" density="compact" class="tabs-highlight">
-      <v-tab value="general" prepend-icon="mdi-tune">
-        {{ t('form.general') }}
-      </v-tab>
-      <v-tab value="filters" prepend-icon="mdi-filter-outline">
-        {{ t('form.filters') }}
-      </v-tab>
-      <v-tab value="js" prepend-icon="mdi-language-javascript">
-        {{ t('form.jsRendering') }}
-      </v-tab>
-      <v-tab value="auth" prepend-icon="mdi-lock-outline">
-        {{ t('form.auth') }}
-      </v-tab>
-      <v-tab value="schedule" prepend-icon="mdi-calendar-clock">
-        {{ t('form.schedule') }}
+      <v-tab v-for="item in tabs" :key="item.value" :value="item.value" :prepend-icon="item.icon">
+        {{ item.label }}
+        <span v-if="item.active" class="tab-dot" role="img" :aria-label="t('form.tabInUse')" :title="t('form.tabInUse')" />
       </v-tab>
     </v-tabs>
 
     <v-window v-model="activeTab" class="mt-4">
-      <!-- General Tab -->
+      <!-- General Tab: what gets downloaded -->
       <v-window-item value="general" class="pt-3">
         <v-row>
           <v-col cols="6" sm="3">
@@ -100,45 +109,7 @@
           <v-col cols="6" sm="3">
             <v-text-field v-model.number="form.config.maxPages" :label="t('form.maxPages')" :hint="t('form.maxPagesHint')" persistent-hint type="number" min="0" />
           </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.timeout" :label="t('form.timeout')" type="number" min="1" suffix="s" />
-          </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.maxFileSize" :label="t('form.maxFileSize')" type="number" min="0" suffix="MB" />
-          </v-col>
-          <v-col cols="12" class="pt-5">
-            <div class="d-flex align-center">
-              <span class="text-body-2 mr-4" style="min-width: 160px">
-                {{ t('form.concurrency') }}
-              </span>
-              <v-slider
-                v-model="form.config.concurrency"
-                :min="1"
-                :max="20"
-                :step="1"
-                thumb-label="always"
-                color="primary"
-                hide-details
-                class="flex-grow-1"
-              />
-              <span class="text-body-2 ml-2 mono" style="min-width: 30px">
-                {{ form.config.concurrency }}
-              </span>
-            </div>
-          </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.requestDelay" :label="t('form.requestDelay')" type="number" min="0" suffix="ms" />
-          </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.downloadSpeedLimit" :label="t('form.downloadSpeedLimit')" type="number" min="0" suffix="KB/s" />
-          </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.retries" :label="t('form.retries')" type="number" min="0" max="10" />
-          </v-col>
-          <v-col cols="6" sm="3">
-            <v-text-field v-model.number="form.config.retryDelay" :label="t('form.retryDelay')" type="number" min="0" suffix="ms" />
-          </v-col>
-          <v-col cols="6">
+          <v-col cols="12" sm="6">
             <v-select
               v-model="form.config.domainRestriction"
               :label="t('form.domainRestriction')"
@@ -167,26 +138,25 @@
               />
             </v-col>
           </template>
-          <v-col cols="12">
-            <v-text-field v-model="form.config.userAgent" :label="t('form.userAgent')" />
-          </v-col>
-          <v-col cols="12">
-            <v-switch
-              v-model="form.config.respectRobotsTxt"
-              :label="t('form.respectRobots')"
-              :hint="t('form.respectRobotsHint')"
-              persistent-hint
-              color="primary"
-            />
-            <v-alert
-              v-if="!form.config.respectRobotsTxt"
-              type="warning"
-              density="compact"
-              variant="tonal"
-              class="mt-2"
-            >
-              {{ t('form.ignoreRobotsWarning') }}
-            </v-alert>
+          <v-col cols="12" class="pt-5">
+            <div class="d-flex align-center">
+              <span class="text-body-2 mr-4" style="min-width: 160px">
+                {{ t('form.concurrency') }}
+              </span>
+              <v-slider
+                v-model="form.config.concurrency"
+                :min="1"
+                :max="20"
+                :step="1"
+                thumb-label="always"
+                color="primary"
+                hide-details
+                class="flex-grow-1"
+              />
+              <span class="text-body-2 ml-2 mono" style="min-width: 30px">
+                {{ form.config.concurrency }}
+              </span>
+            </div>
           </v-col>
           <v-col cols="12">
             <v-switch
@@ -200,19 +170,14 @@
         </v-row>
       </v-window-item>
 
-      <!-- Filters Tab -->
+      <!-- Filters Tab: common choices first, regex last -->
       <v-window-item value="filters" class="pt-3">
         <v-row>
-          <v-col cols="6">
-            <v-textarea v-model="includePatterns" :label="t('form.includePatterns')" rows="3" auto-grow placeholder=".*\.html$&#10;.*\.css$" />
-          </v-col>
-          <v-col cols="6">
-            <v-textarea v-model="excludePatterns" :label="t('form.excludePatterns')" rows="3" auto-grow placeholder=".*\.zip$&#10;.*\.exe$" />
-          </v-col>
           <v-col cols="6">
             <v-combobox
               v-model="form.config.filters.includeExtensions"
               :label="t('form.includeExtensions')"
+              variant="outlined"
               multiple
               chips
               closable-chips
@@ -223,16 +188,27 @@
             <v-combobox
               v-model="form.config.filters.excludeExtensions"
               :label="t('form.excludeExtensions')"
+              variant="outlined"
               multiple
               chips
               closable-chips
               placeholder=".zip, .exe, .msi"
             />
           </v-col>
+          <v-col cols="6" sm="3">
+            <v-text-field v-model.number="form.config.maxFileSize" :label="t('form.maxFileSize')" :hint="t('form.maxFileSizeHint')" persistent-hint type="number" min="0" suffix="MB" />
+          </v-col>
+          <v-col cols="12" class="py-0" />
+          <v-col cols="6">
+            <v-textarea v-model="includePatterns" :label="t('form.includePatterns')" rows="3" auto-grow variant="outlined" :hint="t('form.patternsHint')" persistent-hint placeholder="/docs/&#10;/blog/2026/" />
+          </v-col>
+          <v-col cols="6">
+            <v-textarea v-model="excludePatterns" :label="t('form.excludePatterns')" rows="3" auto-grow variant="outlined" :hint="t('form.patternsHint')" persistent-hint placeholder="/archive/&#10;\?print=" />
+          </v-col>
         </v-row>
       </v-window-item>
 
-      <!-- JS Rendering Tab -->
+      <!-- Dynamic Content Tab -->
       <v-window-item value="js" class="pt-3">
         <v-row>
           <v-col cols="12">
@@ -341,6 +317,66 @@
       <v-window-item value="schedule" class="pt-3">
         <ScheduleManager :project-id="projectId" v-model="form.schedule" />
       </v-window-item>
+
+      <!-- Advanced Tab: speed, errors and identification -->
+      <v-window-item value="advanced" class="pt-3">
+        <v-row>
+          <v-col cols="6" sm="4">
+            <v-text-field v-model.number="form.config.requestDelay" :label="t('form.requestDelay')" type="number" min="0" suffix="ms" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.requestDelayHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="6" sm="4">
+            <v-text-field v-model.number="form.config.downloadSpeedLimit" :label="t('form.downloadSpeedLimit')" type="number" min="0" suffix="KB/s" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.downloadSpeedLimitHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="6" sm="4">
+            <v-text-field v-model.number="form.config.timeout" :label="t('form.timeout')" type="number" min="1" suffix="s" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.timeoutHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="6" sm="4">
+            <v-text-field v-model.number="form.config.retries" :label="t('form.retries')" type="number" min="0" max="10" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.retriesHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="6" sm="4">
+            <v-text-field v-model.number="form.config.retryDelay" :label="t('form.retryDelay')" type="number" min="0" suffix="ms" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.retryDelayHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="12">
+            <v-text-field v-model="form.config.userAgent" :label="t('form.userAgent')" />
+            <v-tooltip activator="parent" location="top" max-width="320" open-delay="400" content-class="info-tooltip">
+              {{ t('form.userAgentHint') }}
+            </v-tooltip>
+          </v-col>
+          <v-col cols="12">
+            <v-switch
+              v-model="form.config.respectRobotsTxt"
+              :label="t('form.respectRobots')"
+              :hint="t('form.respectRobotsHint')"
+              persistent-hint
+              color="primary"
+            />
+            <v-alert
+              v-if="!form.config.respectRobotsTxt"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              {{ t('form.ignoreRobotsWarning') }}
+            </v-alert>
+          </v-col>
+        </v-row>
+      </v-window-item>
     </v-window>
 
     <!-- Action buttons (sticky so they stay reachable on long tabs) -->
@@ -357,14 +393,18 @@
       </v-btn>
       <v-btn
         variant="outlined"
+        prepend-icon="mdi-content-save-outline"
         :loading="saving"
         :disabled="!urlValid || !isDirty"
         @click="saveProject"
       >
-        {{ t('common.save') }}
+        {{ t('form.saveSettings') }}
       </v-btn>
       <v-spacer />
-      <span v-if="isDirty" class="text-caption text-warning align-self-center">
+      <span v-if="formInitialized && !urlValid" class="text-caption text-error align-self-center">
+        {{ t('form.urlNeeded') }}
+      </span>
+      <span v-else-if="isDirty" class="text-caption text-warning align-self-center">
         {{ t('form.unsavedHint') }}
       </span>
     </div>
@@ -383,6 +423,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings-store'
 import { projectOutputDir } from '../utils/output-dir'
+import { applyPreset, matchPreset, type PresetKey } from '../utils/presets'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
 import ScheduleManager from './ScheduleManager.vue'
@@ -504,13 +545,48 @@ const authOptions = computed(() => [
   { title: t('form.authFormLogin'), value: 'form-login' }
 ])
 
-const presets = computed(() => [
-  { key: 'full', label: t('form.presetFullSite') },
-  { key: 'webapp', label: t('form.presetWebApp') },
-  { key: 'images', label: t('form.presetImagesOnly') },
-  { key: 'single', label: t('form.presetSinglePage') },
-  { key: 'docs', label: t('form.presetDocuments') }
+interface PresetInfo {
+  key: PresetKey
+  label: string
+  hint: string
+}
+
+const presets = computed<PresetInfo[]>(() => [
+  { key: 'full', label: t('form.presetFullSite'), hint: t('form.presetFullSiteHint') },
+  { key: 'webapp', label: t('form.presetWebApp'), hint: t('form.presetWebAppHint') },
+  { key: 'images', label: t('form.presetImagesOnly'), hint: t('form.presetImagesOnlyHint') },
+  { key: 'single', label: t('form.presetSinglePage'), hint: t('form.presetSinglePageHint') },
+  { key: 'docs', label: t('form.presetDocuments'), hint: t('form.presetDocumentsHint') }
 ])
+
+/** `active` marks tabs whose settings change the download, so none is overlooked. */
+const tabs = computed(() => {
+  const { filters, auth, enableJsRendering } = form.value.config
+  const hasFilters = [
+    filters.includePatterns,
+    filters.excludePatterns,
+    filters.includeExtensions,
+    filters.excludeExtensions
+  ].some((list) => list.length > 0)
+  return [
+    { value: 'general', icon: 'mdi-tune', label: t('form.general'), active: false },
+    { value: 'filters', icon: 'mdi-filter-outline', label: t('form.filters'), active: hasFilters },
+    { value: 'js', icon: 'mdi-language-javascript', label: t('form.jsRendering'), active: enableJsRendering },
+    { value: 'auth', icon: 'mdi-lock-outline', label: t('form.auth'), active: auth.type !== 'none' || !!auth.cookies },
+    { value: 'schedule', icon: 'mdi-calendar-clock', label: t('form.schedule'), active: form.value.schedule.enabled },
+    { value: 'advanced', icon: 'mdi-wrench-outline', label: t('form.advanced'), active: false }
+  ]
+})
+
+const activePreset = computed(() => matchPreset(form.value.config))
+const loadedPreset = ref<PresetInfo | null>(null)
+const showPresetNotice = ref(false)
+
+function usePreset(preset: PresetInfo): void {
+  applyPreset(form.value.config, preset.key)
+  loadedPreset.value = preset
+  showPresetNotice.value = true
+}
 
 onMounted(async () => {
   const project = await projectStore.loadProject(props.projectId)
@@ -558,13 +634,18 @@ onMounted(async () => {
 /** Computed full output directory: baseDir / sanitized project name */
 const computedOutputDir = computed(() => projectOutputDir(form.value.baseDir, form.value.name))
 
+// The name follows the address while it is typed, until the user edits it.
+let autoName = ''
+
 function autoFillName(): void {
   const normalizedName = (form.value.name || '').trim()
-  const canAutoFill = !normalizedName || normalizedName === 'New Project' || normalizedName === 'Untitled Project'
+  const canAutoFill = !normalizedName || normalizedName === autoName || normalizedName === 'New Project' || normalizedName === 'Untitled Project'
   if (!canAutoFill || !form.value.url) return
   try {
     const url = new URL(form.value.url)
-    form.value.name = url.hostname
+    if (!url.hostname) return
+    autoName = url.hostname
+    form.value.name = autoName
   } catch { /* skip */ }
 }
 
@@ -574,39 +655,6 @@ async function selectBaseDir(): Promise<void> {
     if (dir) form.value.baseDir = dir
   } catch (err) {
     console.error('Failed to select directory:', err)
-  }
-}
-
-function applyPreset(key: string): void {
-  switch (key) {
-    case 'full':
-      form.value.config.maxDepth = 10
-      form.value.config.maxPages = 0
-      form.value.config.filters.includeExtensions = []
-      form.value.config.filters.excludeExtensions = []
-      break
-    case 'webapp':
-      // Single-page apps: render pages with a real browser and keep XHR/fetch
-      // responses as static snapshots (same scope as a full site mirror).
-      form.value.config.maxDepth = 10
-      form.value.config.maxPages = 0
-      form.value.config.enableJsRendering = true
-      form.value.config.captureAjax = true
-      form.value.config.filters.includeExtensions = []
-      form.value.config.filters.excludeExtensions = []
-      break
-    case 'images':
-      form.value.config.maxDepth = 3
-      form.value.config.filters.includeExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']
-      break
-    case 'single':
-      // Only the start page (plus its assets): cap page count AND depth.
-      form.value.config.maxDepth = 1
-      form.value.config.maxPages = 1
-      break
-    case 'docs':
-      form.value.config.filters.includeExtensions = ['.html', '.htm', '.pdf', '.doc', '.docx', '.txt']
-      break
   }
 }
 
@@ -746,12 +794,7 @@ watch(form, () => {
   emitUnsavedState()
 }, { deep: true })
 
-watch(() => form.value.url, () => {
-  const currentName = form.value.name.trim()
-  if (!currentName || currentName === 'New Project' || currentName === 'Untitled Project') {
-    autoFillName()
-  }
-})
+watch(() => form.value.url, autoFillName)
 
 watch([
   () => form.value.config.concurrency,
@@ -775,6 +818,9 @@ watch([
     }
   }, 250)
 })
+
+// The project header shows the same save action while there are changes.
+defineExpose({ save: saveProject, saving, urlValid })
 </script>
 
 <style scoped>
@@ -787,6 +833,14 @@ watch([
   align-items: center;
   background: rgb(var(--v-theme-surface));
   border-top: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.tab-dot {
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-primary));
 }
 
 .tabs-highlight :deep(.v-tab) {

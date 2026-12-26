@@ -12,10 +12,24 @@
         <v-icon start :icon="statusIcon" /> {{ statusLabel }}
       </v-chip>
       <v-btn
+        v-if="hasUnsavedConfig"
+        height="26"
+        variant="outlined"
+        color="primary"
+        prepend-icon="mdi-content-save-outline"
+        class="mr-2"
+        :loading="configForm?.saving"
+        :disabled="!configForm?.urlValid"
+        @click="configForm?.save()"
+      >
+        {{ t('form.saveSettings') }}
+      </v-btn>
+      <v-btn
         v-if="!downloadStore.isRunning(projectId) && !downloadStore.isPaused(projectId)"
         color="primary"
         height="26"
         prepend-icon="mdi-download"
+        :disabled="configForm?.urlValid === false"
         @click="startCrawl"
       >
         {{ t('project.start') }}
@@ -105,6 +119,7 @@
     <v-window v-model="activeTab">
       <v-window-item value="config">
         <DownloadForm
+          ref="configForm"
           :key="projectId"
           :project-id="projectId"
           @started="onFormStarted"
@@ -227,6 +242,7 @@ const downloadStore = useDownloadStore()
 const activeTab = ref('config')
 const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
+const configForm = ref<InstanceType<typeof DownloadForm> | null>(null)
 const browserServer = useBrowserServer()
 const browserServerRunning = computed(() => browserServer.isRunning(projectId.value))
 const actionError = ref('')

@@ -515,3 +515,15 @@ html.ui-minimal {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }
 }
+
+// Tooltips that explain an option: a small card that follows the theme.
+.info-tooltip.v-overlay__content {
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  border: 1px solid rgba(var(--v-border-color), 0.3);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  padding: 10px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
