@@ -294,6 +294,7 @@ import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
 import { copyWarcPath, formatBytes as formatWarcBytes, revealWarc, warcStatusLabel } from '../utils/warc'
 import { useProjectStore } from '../stores/project-store'
+import { useBrowserServer } from '../composables/useBrowserServer'
 
 const { t } = useI18n()
 const downloadStore = useDownloadStore()
@@ -305,7 +306,8 @@ const props = defineProps<{
 
 const elapsed = computed(() => downloadStore.getElapsed(props.projectId))
 const indexFilePath = ref<string | null>(null)
-const browserServerRunning = ref(false)
+const browserServer = useBrowserServer()
+const browserServerRunning = computed(() => browserServer.isRunning(props.projectId))
 const warcInfo = computed(() => downloadStore.getWarcInfo(props.projectId))
 const actionError = ref('')
 const showActionError = computed({
@@ -508,8 +510,7 @@ async function openIndexInBrowser(): Promise<void> {
   }
   try {
     actionError.value = ''
-    await window.api.openProjectInBrowser(props.projectId)
-    browserServerRunning.value = true
+    await browserServer.open(props.projectId)
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -518,8 +519,7 @@ async function openIndexInBrowser(): Promise<void> {
 async function stopBrowserServer(): Promise<void> {
   try {
     actionError.value = ''
-    await window.api.closeProjectBrowser(props.projectId)
-    browserServerRunning.value = false
+    await browserServer.stop(props.projectId)
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -555,9 +555,7 @@ function copyWarc(): void {
 
 onMounted(() => {
   refreshIndexFile()
-  window.api.isBrowserServerRunning(props.projectId).then((running) => {
-    browserServerRunning.value = running
-  }).catch(() => {})
+  browserServer.check(props.projectId).catch(() => {})
 })
 
 watch(() => props.projectId, refreshIndexFile)

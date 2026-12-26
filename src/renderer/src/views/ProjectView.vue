@@ -211,6 +211,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
+import { useBrowserServer } from '../composables/useBrowserServer'
 import DownloadForm from '../components/DownloadForm.vue'
 import ProgressView from '../components/ProgressView.vue'
 import FileTree from '../components/FileTree.vue'
@@ -226,7 +227,8 @@ const downloadStore = useDownloadStore()
 const activeTab = ref('config')
 const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
-const browserServerRunning = ref(false)
+const browserServer = useBrowserServer()
+const browserServerRunning = computed(() => browserServer.isRunning(projectId.value))
 const actionError = ref('')
 const indexFilePath = ref<string | null>(null)
 const warcInfo = computed(() => downloadStore.getWarcInfo(projectId.value))
@@ -362,8 +364,7 @@ async function openIndexInBrowser(): Promise<void> {
   }
   try {
     actionError.value = ''
-    await window.api.openProjectInBrowser(projectId.value)
-    browserServerRunning.value = true
+    await browserServer.open(projectId.value)
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -372,8 +373,7 @@ async function openIndexInBrowser(): Promise<void> {
 async function stopBrowserServer(): Promise<void> {
   try {
     actionError.value = ''
-    await window.api.closeProjectBrowser(projectId.value)
-    browserServerRunning.value = false
+    await browserServer.stop(projectId.value)
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -454,9 +454,7 @@ onMounted(() => {
       ensureDefaultTabForProjectStatus()
       refreshIndexFile()
     })
-    window.api.isBrowserServerRunning(projectId.value).then((running) => {
-      browserServerRunning.value = running
-    }).catch(() => {})
+    browserServer.check(projectId.value).catch(() => {})
   }
 })
 
