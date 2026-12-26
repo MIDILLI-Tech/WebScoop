@@ -1272,10 +1272,12 @@ export class Crawler extends EventEmitter {
     responseHeaders: Record<string, string>
   ): Promise<void> {
     try {
-      if (!this.filter.shouldDownloadByMime(contentType)) {
+      const wantedType = this.filter.shouldDownloadByMime(contentType)
+      if (!wantedType || !this.filter.shouldPersist(url, contentType) || !this.filter.matchesIncludePatterns(url)) {
         await unlink(tempPath).catch(() => {})
         this.stateManager.updateUrlStatus(
-          this.project.id, url, 'skipped', undefined, contentType, result.size, 'mime-filtered'
+          this.project.id, url, 'skipped', undefined, contentType, result.size,
+          wantedType ? 'extension-filtered' : 'mime-filtered'
         )
         this.stats.skippedUrls++
         this.emitStats()

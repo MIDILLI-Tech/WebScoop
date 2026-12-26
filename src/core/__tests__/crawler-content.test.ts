@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
 import { resolveMirrorSite, startMirrorServer } from '../mirror-server'
+import { FilterEngine } from '../filters'
 import { StateManager } from '../state-manager'
 import { urlToFilePath } from '../url-rewriter'
 import { defaultCrawlConfig, defaultStats, type CrawlConfig, type CrawlProject } from '../types'
@@ -161,5 +162,24 @@ describe('links', () => {
     expect(page).toContain('&lt;a href="/lazy.png"&gt; url(/lazy.png)')
     expect(page).toContain('href="./art/b.html"')
     expect(read('art/a.svg')).toContain('xlink:href="../in.png"')
+  })
+})
+
+describe('filters', () => {
+  const filter = (config: object, seed = 'http://h.test/', domain: 'same-host' | 'same-domain' = 'same-host') =>
+    new FilterEngine({ ...defaultCrawlConfig().filters, ...config }, 5, 0, domain, seed)
+
+  it('match extensions as typed and by content', () => {
+    const pdf = filter({ includeExtensions: ['PDF'] })
+    expect(pdf.shouldPersist('http://h.test/a.pdf', 'application/pdf')).toBe(true)
+    expect(pdf.shouldPersist('http://h.test/get.php?id=1', 'application/pdf')).toBe(true)
+    expect(pdf.shouldPersist('http://h.test/a.pdf', 'text/html')).toBe(false)
+    expect(pdf.shouldCrawl('http://h.test/docs/2.1', 0)).toBe(true)
+  })
+
+  it('do not treat two IP addresses as the same domain', () => {
+    const lan = filter({}, 'http://192.168.1.5/', 'same-domain')
+    expect(lan.shouldCrawl('http://192.168.1.5/a', 0)).toBe(true)
+    expect(lan.shouldCrawl('http://10.7.1.5/', 0)).toBe(false)
   })
 })

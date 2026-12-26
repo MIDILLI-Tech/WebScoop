@@ -20,6 +20,17 @@ const MULTI_LABEL_SUFFIXES = new Set([
 /** Extensions that usually serve HTML pages with links to follow. */
 const PAGE_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.php', '.asp', '.aspx', '.jsp'])
 
+/** Other endings of page addresses, and versions such as /docs/2.1. */
+const PAGE_LIKE_EXTENSION = /^\.(php\d|shtml|jspx|cfm|do|cgi|\d+)$/
+
+/** "PDF", "pdf" and ".html, .css" as typed by users become ".pdf", ".html", ".css". */
+function normalizeExtensions(extensions: string[]): string[] {
+  return extensions
+    .flatMap((entry) => entry.toLowerCase().split(/[\s,;]+/))
+    .filter(Boolean)
+    .map((entry) => `.${entry.replace(/^[*.]+/, '')}`)
+}
+
 export class FilterEngine {
   private config: FilterConfig
   private maxDepth: number
@@ -37,7 +48,11 @@ export class FilterEngine {
     seedUrl: string,
     maxExternalDepth = 0
   ) {
-    this.config = config
+    this.config = {
+      ...config,
+      includeExtensions: normalizeExtensions(config.includeExtensions),
+      excludeExtensions: normalizeExtensions(config.excludeExtensions)
+    }
     this.maxDepth = maxDepth
     this.maxFileSize = maxFileSize
     this.domainRestriction = domainRestriction
@@ -78,7 +93,8 @@ export class FilterEngine {
     if (this.config.includeExtensions.length > 0) {
       // Pages are still visited to find the wanted files behind them;
       // shouldPersist() keeps them out of the saved result.
-      if (ext && !this.config.includeExtensions.includes(ext) && !PAGE_EXTENSIONS.has(ext)) return false
+      const mayBePage = !ext || PAGE_EXTENSIONS.has(ext) || PAGE_LIKE_EXTENSION.test(ext)
+      if (!mayBePage && !this.config.includeExtensions.includes(ext)) return false
     }
 
     // URL pattern filters
@@ -136,10 +152,10 @@ export class FilterEngine {
     }
 
     if (this.config.includeExtensions.length > 0) {
-      if (ext) {
-        return this.config.includeExtensions.includes(ext)
-      }
-      return inferredExtensions.some((value) => this.config.includeExtensions.includes(value))
+      // /get.php?id=1 can deliver a PDF, and /File:Photo.png can be a page.
+      if (inferredExtensions.some((value) => this.config.includeExtensions.includes(value))) return true
+      const pageNamedLikeFile = mime.includes('html') && !PAGE_EXTENSIONS.has(ext)
+      return !!ext && !pageNamedLikeFile && this.config.includeExtensions.includes(ext)
     }
 
     return true
@@ -175,6 +191,8 @@ export class FilterEngine {
   }
 
   private extractDomain(hostname: string): string {
+    // The last numbers of an IP address are not a domain
+    if (/^[\d.]+$/.test(hostname)) return hostname
     const parts = hostname.toLowerCase().split('.')
     if (parts.length <= 2) return parts.join('.')
 
