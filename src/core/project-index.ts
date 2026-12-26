@@ -1,9 +1,11 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { urlToFilePath } from './url-rewriter'
 
 const INDEX_FILE_RE = /^index\.html?$/i
+
+const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true
 
 async function findIndexInDir(dir: string): Promise<string | null> {
   try {
@@ -23,7 +25,7 @@ async function findIndexInDir(dir: string): Promise<string | null> {
 
 /**
  * Resolve the local entry page for a mirrored project. Prefers the start URL's
- * own index.html (e.g. <output>/<host>/index.html) and falls back to the
+ * own file (e.g. <output>/<host>/index.html or article.html) and falls back to the
  * shallowest index.html/index.htm found in the output folder.
  */
 export async function findProjectIndexFile(
@@ -34,14 +36,10 @@ export async function findProjectIndexFile(
 
   // 1. Start page mapped by the crawler (host/path/index.html).
   try {
-    let startRelative = urlToFilePath(projectUrl)
-    const folderIndex = `${startRelative}/index.html` // page such as /docs/2.1
-    if (existsSync(join(outputDir, folderIndex))) startRelative = folderIndex
-    const relativeName = startRelative.split(/[\\/]/).pop() || ''
-    if (INDEX_FILE_RE.test(relativeName)) {
-      const startIndex = join(outputDir, startRelative)
-      if (existsSync(startIndex)) return startIndex
-    }
+    const startFile = join(outputDir, urlToFilePath(projectUrl))
+    // /docs/2.1 is saved as a folder, /start.php as start.php.html
+    const saved = [join(startFile, 'index.html'), startFile, `${startFile}.html`].find(isFile)
+    if (saved) return saved
   } catch {
     // Fall through to the directory scan.
   }

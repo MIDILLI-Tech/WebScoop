@@ -47,6 +47,17 @@ describe('findProjectIndexFile', () => {
     await expect(findProjectIndexFile(outputDir, 'https://example.com/missing/')).resolves.toBe(expected)
   })
 
+  it('finds a start page that has its own file name', async () => {
+    const outputDir = makeTempDir()
+    const article = join(outputDir, 'example.com', 'article.html')
+    const script = join(outputDir, 'example.com', 'start.php.html')
+    touch(article)
+    touch(script)
+
+    await expect(findProjectIndexFile(outputDir, 'https://example.com/article.html')).resolves.toBe(article)
+    await expect(findProjectIndexFile(outputDir, 'https://example.com/start.php')).resolves.toBe(script)
+  })
+
   it('returns null when the output folder has no index file', async () => {
     const outputDir = makeTempDir()
     touch(join(outputDir, 'example.com', 'style.css'))
