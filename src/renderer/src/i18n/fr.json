@@ -74,6 +74,7 @@
     "log": "Journal",
     "openFolder": "Ouvrir le dossier",
     "openInBrowser": "Ouvrir dans le navigateur",
+    "stopServer": "Arrêter le serveur",
     "duplicate": "Dupliquer",
     "deletedSuccess": "Projet supprimé.",
     "unsavedChangesWarning": "Des modifications de configuration ne sont pas enregistrées. Enregistrez-les d'abord.",

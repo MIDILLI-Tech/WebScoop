@@ -74,6 +74,7 @@
     "log": "Журнал",
     "openFolder": "Открыть папку",
     "openInBrowser": "Открыть в браузере",
+    "stopServer": "Остановить сервер",
     "duplicate": "Дублировать",
     "deletedSuccess": "Проект удалён.",
     "unsavedChangesWarning": "Есть несохранённые изменения настроек. Сначала сохраните их.",

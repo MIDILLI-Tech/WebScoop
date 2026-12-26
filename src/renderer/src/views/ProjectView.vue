@@ -50,6 +50,9 @@
           <v-list-item v-if="indexFilePath" prepend-icon="mdi-open-in-new" @click="openIndexInBrowser">
             {{ t('project.openInBrowser') }}
           </v-list-item>
+          <v-list-item v-if="browserServerRunning" prepend-icon="mdi-stop-circle-outline" @click="stopBrowserServer">
+            {{ t('project.stopServer') }}
+          </v-list-item>
           <v-list-item prepend-icon="mdi-content-copy" @click="duplicateProject">
             {{ t('project.duplicate') }}
           </v-list-item>
@@ -223,6 +226,7 @@ const downloadStore = useDownloadStore()
 const activeTab = ref('config')
 const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
+const browserServerRunning = ref(false)
 const actionError = ref('')
 const indexFilePath = ref<string | null>(null)
 const warcInfo = computed(() => downloadStore.getWarcInfo(projectId.value))
@@ -359,6 +363,17 @@ async function openIndexInBrowser(): Promise<void> {
   try {
     actionError.value = ''
     await window.api.openProjectInBrowser(projectId.value)
+    browserServerRunning.value = true
+  } catch (err: any) {
+    actionError.value = err?.message || String(err)
+  }
+}
+
+async function stopBrowserServer(): Promise<void> {
+  try {
+    actionError.value = ''
+    await window.api.closeProjectBrowser(projectId.value)
+    browserServerRunning.value = false
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
@@ -439,6 +454,9 @@ onMounted(() => {
       ensureDefaultTabForProjectStatus()
       refreshIndexFile()
     })
+    window.api.isBrowserServerRunning(projectId.value).then((running) => {
+      browserServerRunning.value = running
+    }).catch(() => {})
   }
 })
 

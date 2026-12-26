@@ -65,7 +65,9 @@ export interface WebScoopApi {
   /* Dialog & Shell */
   selectDirectory(): Promise<string | null>
   selectFile(filters?: Array<{ name: string; extensions: string[] }>): Promise<string | null>
-  openProjectInBrowser(projectId: string): Promise<void>
+     openProjectInBrowser(projectId: string): Promise<void>
+   closeProjectBrowser(projectId: string): Promise<void>
+   isBrowserServerRunning(projectId: string): Promise<boolean>
   openInExplorer(dirPath: string): Promise<void>
   openExternal(pathOrUrl: string): Promise<void>
   getProjectFiles(projectId: string): Promise<{ tree: any[]; totalFiles: number; totalSize: number } | null>

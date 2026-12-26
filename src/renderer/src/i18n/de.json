@@ -74,6 +74,7 @@
     "log": "Protokoll",
     "openFolder": "Ordner öffnen",
     "openInBrowser": "Im Browser öffnen",
+    "stopServer": "Server stoppen",
     "duplicate": "Duplizieren",
     "deletedSuccess": "Projekt gelöscht.",
     "unsavedChangesWarning": "Es gibt nicht gespeicherte Konfigurationsänderungen. Speichern Sie zuerst.",

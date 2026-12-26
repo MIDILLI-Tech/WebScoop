@@ -51,6 +51,8 @@ const api = {
   selectFile: (filters?: Array<{ name: string; extensions: string[] }>) =>
     ipcRenderer.invoke('dialog:select-file', filters),
   openProjectInBrowser: (projectId: string) => ipcRenderer.invoke('project:open-in-browser', projectId),
+  closeProjectBrowser: (projectId: string) => ipcRenderer.invoke('project:close-browser-server', projectId),
+  isBrowserServerRunning: (projectId: string) => ipcRenderer.invoke('project:browser-server-running', projectId),
   openInExplorer: (dirPath: string) => ipcRenderer.invoke('shell:open-in-explorer', dirPath),
   openExternal: (pathOrUrl: string) => ipcRenderer.invoke('shell:open-external', pathOrUrl),
   getProjectFiles: (projectId: string) => ipcRenderer.invoke('project:get-files', projectId),

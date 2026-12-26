@@ -470,6 +470,8 @@ export interface MirrorServerRegistry {
   open(projectId: string, site: MirrorSite): Promise<MirrorServer>
   /** Close the server opened for `projectId` or for any project not in `aliveProjectIds`. */
   closeProjects(options: { projectId?: string; alive?: Iterable<string> }): Promise<void>
+  /** Whether a server is open for this project. */
+  has(projectId: string): boolean
   /** Close every open server. */
   closeAll(): Promise<void>
   /** Number of open servers (for tests). */
@@ -530,6 +532,8 @@ export function createMirrorServerRegistry(): MirrorServerRegistry {
     async closeAll(): Promise<void> {
       for (const projectId of Array.from(servers.keys())) await closeEntry(projectId)
     },
+
+    has: (projectId: string): boolean => servers.has(projectId),
 
     size: () => servers.size
   }

@@ -273,6 +273,14 @@ function registerGlobalHandlers(): void {
     await shell.openExternal(server.url)
   })
 
+  ipcMain.handle('project:close-browser-server', async (_event, projectId: string) => {
+    await mirrorServers.closeProjects({ projectId })
+  })
+
+  ipcMain.handle('project:browser-server-running', async (_event, projectId: string) => {
+    return mirrorServers.has(projectId)
+  })
+
   // Reveal a file (or open its folder) in the system file manager
   ipcMain.handle('shell:open-in-explorer', async (_event, targetPath: string) => {
     if (existsSync(targetPath)) {

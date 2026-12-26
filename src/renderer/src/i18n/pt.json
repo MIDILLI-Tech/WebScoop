@@ -74,6 +74,7 @@
     "log": "Log",
     "openFolder": "Abrir pasta",
     "openInBrowser": "Abrir no navegador",
+    "stopServer": "Parar servidor",
     "duplicate": "Duplicar",
     "deletedSuccess": "Projeto excluído.",
     "unsavedChangesWarning": "Há alterações de configuração não salvas. Salve primeiro.",
