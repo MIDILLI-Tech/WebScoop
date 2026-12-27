@@ -13,6 +13,8 @@
     "search": "Buscar proyectos...",
     "noProjects": "Aún no hay proyectos",
     "noProjectsHint": "Haz clic en \"Nueva descarga\" para empezar",
+    "noMatches": "Ningún proyecto encontrado",
+    "noMatchesHint": "Ningún proyecto coincide con «{search}»",
     "deleteProject": "Eliminar proyecto"
   },
   "wizard": {

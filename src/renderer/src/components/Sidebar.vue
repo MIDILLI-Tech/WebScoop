@@ -52,8 +52,10 @@
     <!-- Empty state -->
     <div v-else class="px-3 py-6 text-center">
       <v-icon icon="mdi-folder-outline" size="36" color="grey-lighten-1" />
-      <p class="text-body-2 text-medium-emphasis mt-2">{{ t('sidebar.noProjects') }}</p>
-      <p class="text-caption text-medium-emphasis">{{ t('sidebar.noProjectsHint') }}</p>
+      <p class="text-body-2 text-medium-emphasis mt-2">{{ t(isSearching ? 'sidebar.noMatches' : 'sidebar.noProjects') }}</p>
+      <p class="text-caption text-medium-emphasis">
+        {{ isSearching ? t('sidebar.noMatchesHint', { search }) : t('sidebar.noProjectsHint') }}
+      </p>
     </div>
 
     <!-- Right-click context menu -->
@@ -263,6 +265,8 @@ async function cancelContextProject(): Promise<void> {
 onMounted(() => {
   projectStore.loadProjects()
 })
+
+const isSearching = computed(() => !!search.value?.trim() && projectStore.projects.length > 0)
 
 const filteredProjects = computed(() => {
   const q = searchText((search.value ?? '').trim())

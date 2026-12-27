@@ -13,6 +13,8 @@
     "search": "Proje ara...",
     "noProjects": "Henüz proje yok",
     "noProjectsHint": "Başlamak için \"Yeni İndirme\"ye tıklayın",
+    "noMatches": "Proje bulunamadı",
+    "noMatchesHint": "\"{search}\" ile eşleşen proje yok",
     "deleteProject": "Projeyi Sil"
   },
   "wizard": {

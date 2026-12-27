@@ -13,6 +13,8 @@
     "search": "Поиск проектов...",
     "noProjects": "Проектов пока нет",
     "noProjectsHint": "Нажмите «Новая загрузка», чтобы начать",
+    "noMatches": "Проекты не найдены",
+    "noMatchesHint": "Нет проектов по запросу «{search}»",
     "deleteProject": "Удалить проект"
   },
   "wizard": {
