@@ -160,6 +160,7 @@ export class JsRenderer {
     const skippedApiResponses: SkippedApiResponses = { non2xx: 0, nonText: 0, duplicate: 0 }
     const seenResponses = new Set<string>()
     const pendingResponseTasks: Promise<void>[] = []
+    let navigationStatus: number | undefined
 
     try {
       page = await this.browser.newPage()
@@ -169,6 +170,15 @@ export class JsRenderer {
 
       // An open alert() would block the page forever
       page.on('dialog', (dialog) => void dialog.dismiss().catch(() => {}))
+
+      // Chrome fails with ERR_INVALID_AUTH_CREDENTIALS on a 401 or 407 page;
+      // keep the response status so both cases can be told apart.
+      const mainFrame = page.mainFrame()
+      page.on('response', (res) => {
+        if (res.request().isNavigationRequest() && res.frame() === mainFrame) {
+          navigationStatus = res.status()
+        }
+      })
 
       // Intercept network requests to capture dynamically loaded resources
       await page.setRequestInterception(true)
@@ -227,9 +237,15 @@ export class JsRenderer {
         .catch((err: Error) => {
           // Chromium starts a download instead of showing a page
           if (/net::ERR_ABORTED/.test(err.message)) return 'download' as const
+          if (/net::ERR_INVALID_AUTH_CREDENTIALS/.test(err.message)) {
+            if (navigationStatus === 407) {
+              throw new Error('The proxy rejected the user name or password (HTTP 407)')
+            }
+            if (navigationStatus === 401) return 'login' as const
+          }
           throw err
         })
-      if (response === 'download') return null
+      if (response === 'download' || response === 'login') return null
       if (response?.status() === 407) {
         throw new Error('The proxy rejected the user name or password (HTTP 407)')
       }
