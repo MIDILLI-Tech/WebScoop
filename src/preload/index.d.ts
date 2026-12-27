@@ -58,7 +58,7 @@ export interface WebScoopApi {
   updateSettings(settings: Partial<AppSettings>): Promise<AppSettings>
 
   /* Auth */
-  captureAuthCookies(loginUrl: string): Promise<string>
+  captureAuthCookies(loginUrl: string, siteUrl?: string): Promise<string>
 
   /* Chromium */
   detectChromium(): Promise<string>

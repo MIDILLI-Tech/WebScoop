@@ -1,10 +1,16 @@
 import { BrowserWindow } from 'electron'
+import type { ProxyConfig } from './types'
 
 /**
  * Opens a mini browser window for the user to log in.
- * Captures all cookies after login and returns them.
+ * Returns the cookies of the site at `siteUrl` after the login; the login page
+ * itself may be on another host. Connects through `proxy` when one is given.
  */
-export async function captureAuthCookies(loginUrl: string): Promise<string> {
+export async function captureAuthCookies(
+  loginUrl: string,
+  siteUrl = loginUrl,
+  proxy?: ProxyConfig
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const authWindow = new BrowserWindow({
       width: 900,
@@ -24,8 +30,28 @@ export async function captureAuthCookies(loginUrl: string): Promise<string> {
       resolve('')
     })
 
+    if (proxy?.username) {
+      authWindow.webContents.on('login', (event, _details, authInfo, callback) => {
+        if (!authInfo.isProxy) return
+        event.preventDefault()
+        callback(proxy.username, proxy.password)
+      })
+    }
+
+    const load = async (): Promise<void> => {
+      const { session } = authWindow.webContents
+      // The session outlives the window, so an earlier proxy is reset as well.
+      await session.setProxy(
+        proxy
+          ? { proxyRules: `${proxy.protocol}://${proxy.host}:${proxy.port}` }
+          : { mode: 'system' }
+      )
+      await session.closeAllConnections()
+      if (!authWindow.isDestroyed()) await authWindow.loadURL(loginUrl)
+    }
+
     // Load the login URL
-    authWindow.loadURL(loginUrl).catch((err) => {
+    load().catch((err) => {
       // Login pages often redirect before they finish loading; that is no error
       if (err?.code === 'ERR_ABORTED') return
       reject(err)
@@ -60,12 +86,12 @@ export async function captureAuthCookies(loginUrl: string): Promise<string> {
         try {
           const session = authWindow.webContents.session
           const allCookies = await session.cookies.get({})
-          // Keep only cookies that belong to the login site (or its parent/
-          // child domains). Never forward SSO provider sessions (Google,
-          // Facebook, ...) to the crawled site.
+          // Keep only cookies that belong to the crawled site (or its parent/
+          // child domains). Never forward sessions of the login page or an SSO
+          // provider (Google, Facebook, ...) on another host to it.
           let targetHost = ''
           try {
-            targetHost = new URL(loginUrl).hostname.toLowerCase()
+            targetHost = new URL(URL.canParse(siteUrl) ? siteUrl : loginUrl).hostname.toLowerCase()
           } catch { /* keep all cookies if URL is unparseable */ }
           const relevant = targetHost
             ? allCookies.filter((c) => {

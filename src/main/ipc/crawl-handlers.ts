@@ -302,8 +302,11 @@ export function registerCrawlHandlers(
   })
 
   // Auth: open login window
-  ipcMain.handle('auth:capture-cookies', async (_event, loginUrl: string) => {
-    return captureAuthCookies(loginUrl)
+  ipcMain.handle('auth:capture-cookies', async (_event, loginUrl: string, siteUrl?: string) => {
+    const settings = stateManager.getAppSettings()
+    const proxy = settings.proxyEnabled ? proxyFromSettings(settings) : undefined
+    if (proxy === null) throw new Error(mainT(settings.language, 'settings.proxyIncomplete'))
+    return captureAuthCookies(loginUrl, siteUrl, proxy)
   })
 
   async function stopCrawl(projectId: string): Promise<void> {

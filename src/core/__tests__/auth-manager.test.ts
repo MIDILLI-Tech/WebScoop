@@ -9,10 +9,15 @@ class FakeWindow extends EventEmitter {
   webContents = Object.assign(new EventEmitter(), {
     executeJavaScript: async () => undefined,
     session: {
+      setProxy: vi.fn(async () => {}),
+      closeAllConnections: async () => {},
       cookies: {
         get: async () => [
           { name: 'sid', value: 'abc', domain: 'example.com' },
-          { name: 'other', value: 'x', domain: 'login-provider.com' }
+          { name: 'other', value: 'x', domain: 'login-provider.com' },
+          { name: 'account', value: 'y', domain: 'accounts.example.org' },
+          { name: 'shop', value: 'z', domain: 'www.example.org' },
+          { name: 'all', value: 'w', domain: '.example.org' }
         ]
       }
     }
@@ -65,4 +70,29 @@ it('closes the window when the page cannot be loaded', async () => {
   const { captureAuthCookies } = await import('../auth-manager')
   await expect(captureAuthCookies('https://example.com/login')).rejects.toThrow(loadError)
   expect(windows[3].destroyed).toBe(true)
+})
+
+it('returns the cookies of the site when the login page is on another host', async () => {
+  loadError = ''
+  const { captureAuthCookies } = await import('../auth-manager')
+  const result = captureAuthCookies('https://accounts.example.org/login', 'https://www.example.org/')
+  windows.at(-1)!.webContents.emit('page-title-updated', {}, '__WEBSCOOP_AUTH_DONE__')
+  expect(await result).toBe('shop=z; all=w')
+})
+
+it('connects through the proxy and logs in to it, but not to websites', async () => {
+  const { captureAuthCookies } = await import('../auth-manager')
+  const proxy = { host: 'proxy.test', port: 3128, protocol: 'http' as const, username: 'u', password: 'p' }
+  const result = captureAuthCookies('https://example.com/login', undefined, proxy)
+  const { webContents } = windows.at(-1)!
+  expect(webContents.session.setProxy).toHaveBeenCalledWith({ proxyRules: 'http://proxy.test:3128' })
+
+  const answer = vi.fn()
+  const event = { preventDefault: vi.fn() }
+  webContents.emit('login', event, {}, { isProxy: false }, answer)
+  expect(answer).not.toHaveBeenCalled()
+  webContents.emit('login', event, {}, { isProxy: true }, answer)
+  expect(answer).toHaveBeenCalledWith('u', 'p')
+  windows.at(-1)!.emit('closed')
+  await result
 })

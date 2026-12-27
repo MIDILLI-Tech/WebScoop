@@ -696,7 +696,7 @@ async function openLoginWindow(): Promise<void> {
   const loginUrl = form.value.config.auth.loginUrl || form.value.url
   if (!loginUrl) return
   try {
-    const cookies = await window.api.captureAuthCookies(loginUrl)
+    const cookies = await window.api.captureAuthCookies(loginUrl, form.value.url || undefined)
     if (cookies) {
       // Keep auth.type as-is: the crawler also sends the cookies of a form
       // login, and switching to 'cookie' would yank the user out of the

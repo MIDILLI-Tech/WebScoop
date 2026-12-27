@@ -42,7 +42,8 @@ const api = {
   updateSettings: (settings: any) => ipcRenderer.invoke('settings:update', settings),
 
   /* Auth */
-  captureAuthCookies: (loginUrl: string) => ipcRenderer.invoke('auth:capture-cookies', loginUrl),
+  captureAuthCookies: (loginUrl: string, siteUrl?: string) =>
+    ipcRenderer.invoke('auth:capture-cookies', loginUrl, siteUrl),
 
   /* Chromium */
   detectChromium: () => ipcRenderer.invoke('chromium:detect'),
