@@ -114,6 +114,17 @@ describe.skipIf(!chromium)('JS rendering', () => {
     expect(read('f.zip')).toBe('ZIP')
     expect(sm.getUrlStats('p1').failed).toBe(1) // /err
   }, 60_000)
+
+  it('keeps AJAX data of an excluded type in the page only', async () => {
+    handler = (path, res) => {
+      if (path === '/') html(res, "<script>fetch('/api/items')</script>")
+      else send(res, 'application/json', '{"n":4711}')
+    }
+    const filters = { ...defaultCrawlConfig().filters, excludeExtensions: ['.json'] }
+    await crawl(createProject({ enableJsRendering: true, captureAjax: true, jsRenderWaitTime: 300, filters }))
+    expect(savedFiles()).toEqual(['index.html'])
+    expect(read('index.html')).toContain('4711')
+  }, 60_000)
 })
 
 describe('links to the same page in another form', () => {

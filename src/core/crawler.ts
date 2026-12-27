@@ -938,6 +938,16 @@ export class Crawler extends EventEmitter {
 
       if (!this.filter.shouldCrawl(this.toCrawledUrl(response.url), depth)) continue
       if (!this.filter.shouldDownloadByMime(contentType)) continue
+      if (!this.filter.shouldPersist(response.url, contentType)) {
+        // No file for an excluded type, but the saved page still needs the data
+        bridgeEntries.push({
+          url: response.url,
+          status: response.status,
+          contentType,
+          body: response.body
+        })
+        continue
+      }
 
       try {
         const localPath = urlToApiFilePath(response.url, contentType)
