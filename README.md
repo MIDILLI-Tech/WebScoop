@@ -42,6 +42,7 @@ Not sure? Start with **Full Website**. If the saved pages are empty or incomplet
 
 - **Offline browsing** — Links in the saved site point to your local copy
 - **Pause and resume** — Continue later without starting over, even after a restart or crash; failed files can be retried with one click
+- **Sitemap** — Also finds pages that no other page links to, if the website has a `sitemap.xml`
 - **Updates** — Run a project again on a schedule and fetch only what changed
 - **Filters** — Choose by file type, address, depth or website
 - **Speed control** — Set the number of parallel downloads, a speed limit and a delay between requests
@@ -122,6 +123,7 @@ All options:
 | `--no-sandbox` | Disable Chromium's sandbox (only for root/Docker or restricted Linux setups) |
 | `--ignore-robots` | Ignore robots.txt (default: respect it) |
 | `--single` | Single page mode: start page + assets only |
+| `--sitemap` | Also save the pages listed in the site's sitemap; they count as depth 1 |
 | `--warc` | Also save a WARC 1.1 archive next to the output folder (`<out>.warc.gz`) |
 
 Run the same command with the same output folder to continue an interrupted download.

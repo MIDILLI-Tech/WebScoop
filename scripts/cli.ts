@@ -41,6 +41,7 @@ interface CliOptions {
   noSandbox: boolean
   ignoreRobots: boolean
   single: boolean
+  sitemap: boolean
   warc: boolean
 }
 
@@ -72,6 +73,8 @@ Options:
                            restricted Linux setups where it cannot start)
       --ignore-robots      Do not respect robots.txt (default: respect)
       --single             Single page mode: start page + assets only
+      --sitemap            Also save the pages listed in the site's sitemap; they
+                           count as depth 1 (not with --single)
       --warc               Also save a WARC 1.1 archive (.warc.gz) next to the
                            output folder for archive tools such as ReplayWeb.page
   -h, --help               Show this help
@@ -98,6 +101,7 @@ function parseArgs(argv: string[]): CliOptions {
     noSandbox: false,
     ignoreRobots: false,
     single: false,
+    sitemap: false,
     warc: false
   }
 
@@ -200,6 +204,9 @@ function parseArgs(argv: string[]): CliOptions {
         break
       case '--single':
         opts.single = true
+        break
+      case '--sitemap':
+        opts.sitemap = true
         break
       case '--warc':
         opts.warc = true
@@ -441,6 +448,7 @@ async function main(): Promise<void> {
       timeout: opts.timeout * 1000,
       userAgent: opts.userAgent || 'WebScoop-CLI/1.0',
       respectRobotsTxt: !opts.ignoreRobots,
+      useSitemap: opts.sitemap,
       enableJsRendering: opts.jsRendering,
       jsRenderWaitTime: 3000,
       captureAjax: opts.jsRendering && opts.captureAjax,
