@@ -10,6 +10,21 @@ import type { DiscoveredUrl } from '../types'
 const TRACKER_HINTS =
   /(google-analytics|googletagmanager|doubleclick|facebook\.net|connect\.facebook|hotjar|segment\.io|segment\.com|mixpanel|clarity\.ms|scorecardresearch|criteo|taboola|adservice|adnxs)/i
 
+/** `import "x"`, `import a from "x"` and `export * from "x"`; only modules may use them. */
+const STATIC_IMPORTS = [
+  /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*["']([^"'\n]+)["']/g,
+  /(?<![\w$.])import\s*["']([^"'\n]+)["']/g,
+  /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g
+]
+const DYNAMIC_IMPORT = /(?<![\w$.])import\s*\(\s*["']([^"'\n]+)["']\s*\)/g
+
+/** Addresses that a script imports; package names such as "vue" are left out. */
+export function findImports(source: string, isModule = true): string[] {
+  return [...(isModule ? STATIC_IMPORTS : []), DYNAMIC_IMPORT]
+    .flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1].trim()))
+    .filter((specifier) => /^(\.{0,2}\/|https?:\/\/)/i.test(specifier))
+}
+
 export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {
   const urls: DiscoveredUrl[] = []
   const seen = new Set<string>()
@@ -56,23 +71,7 @@ export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {
 
   // Pattern 7: ES module imports/exports and literal dynamic imports
   // (covers module specifiers with query strings that the asset patterns miss).
-  const moduleSpecifierPatterns = [
-    /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*["']([^"'\n]+)["']/g,
-    /(?<![\w$.])import\s*["']([^"'\n]+)["']/g,
-    /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g,
-    /(?<![\w$.])import\s*\(\s*["']([^"'\n]+)["']\s*\)/g
-  ]
-  for (const pattern of moduleSpecifierPatterns) {
-    for (const match of source.matchAll(pattern)) {
-      const spec = match[1].trim()
-      const urlLike =
-        spec.startsWith('./') ||
-        spec.startsWith('../') ||
-        spec.startsWith('/') ||
-        /^https?:\/\//i.test(spec)
-      if (urlLike) add(spec)
-    }
-  }
+  for (const specifier of findImports(source)) add(specifier)
 
   return urls
 

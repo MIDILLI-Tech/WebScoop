@@ -1,6 +1,7 @@
 import { load, type CheerioAPI } from 'cheerio'
 import type { DiscoveredUrl, ResourceType } from '../types'
 import { guessResourceType } from '../filters'
+import { findImports } from './js-parser'
 import { parseSrcset } from './srcset-parser'
 import { findCssUrls, refreshTarget } from '../url-rewriter'
 
@@ -41,6 +42,13 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   $('script[src]').each((_, el) => {
     const src = $(el).attr('src')
     if (src) push(urls, src, 'js', base, 'src')
+  })
+
+  // Files that a script in the page imports
+  $('script:not([src])').each((_, el) => {
+    const type = ($(el).attr('type') || '').trim().toLowerCase()
+    if (type && type !== 'module' && !type.endsWith('javascript')) return
+    for (const url of findImports($(el).text(), type === 'module')) push(urls, url, 'js', base, 'import')
   })
 
   // <img src> and <img srcset>
