@@ -426,6 +426,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings-store'
 import { projectOutputDir } from '../utils/output-dir'
+import { bytesToMb, mbToBytes } from '../utils/file-size'
 import { applyPreset, matchPreset, type PresetKey } from '../utils/presets'
 import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
@@ -609,7 +610,7 @@ onMounted(async () => {
     if (project.config) {
       Object.assign(form.value.config, project.config)
       // Convert maxFileSize from bytes to MB for display
-      form.value.config.maxFileSize = Math.round((project.config.maxFileSize ?? 104857600) / (1024 * 1024))
+      form.value.config.maxFileSize = bytesToMb(project.config.maxFileSize ?? 104857600)
       form.value.config.timeout = (project.config.timeout || 30000) / 1000
       if (project.config.auth) Object.assign(form.value.config.auth, project.config.auth)
       if (project.config.filters) Object.assign(form.value.config.filters, project.config.filters)
@@ -711,7 +712,7 @@ async function openLoginWindow(): Promise<void> {
 function buildConfig(): any {
   return {
     ...form.value.config,
-    maxFileSize: form.value.config.maxFileSize * 1024 * 1024,
+    maxFileSize: mbToBytes(form.value.config.maxFileSize),
     // An emptied field means the default, not "wait forever"
     timeout: (form.value.config.timeout || 30) * 1000
   }
