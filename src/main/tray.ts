@@ -76,7 +76,8 @@ export function taskbarProgress(
 /** Progress as in the project view: failed and skipped files are finished too. */
 export function crawlFraction(stats: CrawlStats | undefined): number {
   if (!stats) return 0
-  const done = stats.filesDownloaded
+  const kept = Object.values(stats.kept ?? {}).reduce((sum, { count }) => sum + count, 0)
+  const done = stats.filesDownloaded + kept
   const remaining = Math.max(
     0,
     stats.totalUrls - stats.downloadedUrls - stats.failedUrls - stats.skippedUrls

@@ -277,7 +277,7 @@ export class StateManager {
   /** Files on disk from earlier runs; resumed and incremental crawls link to them. */
   getSavedFiles(projectId: string): SavedFile[] {
     const rows = this.db.prepare(`
-      SELECT url, local_path AS localPath, content_type AS contentType, rewritten FROM urls
+      SELECT url, local_path AS localPath, content_type AS contentType, rewritten, size FROM urls
       WHERE project_id = ? AND status = 'completed' AND local_path IS NOT NULL
     `).all(projectId) as any[]
     return rows.map((r) => ({ ...r, rewritten: r.rewritten === 1 }))

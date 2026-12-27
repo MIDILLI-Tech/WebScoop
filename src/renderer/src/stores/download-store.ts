@@ -9,6 +9,8 @@ interface CrawlStats {
   unchangedUrls?: number
   totalBytes: number
   filesDownloaded: number
+  /** Files of earlier runs that are still part of the copy, per type. */
+  kept?: Record<string, { count: number; bytes: number }>
   startTime?: string
   endTime?: string
   duration?: number
@@ -100,6 +102,20 @@ function normalizeByType(
   return result
 }
 
+/** Downloaded files together with those kept from earlier runs. */
+function withKept(stats: CrawlStats): { files: number; bytes: number; byType: UiStats['byType'] } {
+  const byType = normalizeByType(stats.byType)
+  let files = stats.filesDownloaded
+  let bytes = stats.totalBytes
+  for (const [type, kept] of Object.entries(stats.kept ?? {})) {
+    const current = byType[type] ?? { count: 0, bytes: 0 }
+    byType[type] = { count: current.count + kept.count, bytes: current.bytes + kept.bytes }
+    files += kept.count
+    bytes += kept.bytes
+  }
+  return { files, bytes, byType }
+}
+
 /** Electron wraps errors thrown by the main process in its own prefix. */
 function errorText(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err)
@@ -156,15 +172,16 @@ export const useDownloadStore = defineStore('download', () => {
   function getStats(projectId: string): UiStats {
     const s = statsMap.value[projectId]
     if (!s) return { ...emptyUiStats }
+    const { files, bytes, byType } = withKept(s)
     const isActive = runningProjects.value.has(projectId) || pausedProjects.value.has(projectId)
     return {
-      downloaded: s.filesDownloaded,
+      downloaded: files,
       queued: isActive ? Math.max(0, s.totalUrls - s.downloadedUrls - s.failedUrls - s.skippedUrls) : 0,
       failed: s.failedUrls,
-      totalBytes: s.totalBytes,
+      totalBytes: bytes,
       speed: isActive ? (s.downloadSpeed || 0) : 0,
       outputDir: outputDirMap.value[projectId] || '',
-      byType: normalizeByType(s.byType)
+      byType
     }
   }
 

@@ -139,7 +139,13 @@ const recentProjects = computed(() =>
 
 const completedCount = computed(() => projectStore.projects.filter(p => p.status === 'completed').length)
 const activeCount = computed(() => projectStore.projects.filter(p => p.status === 'crawling').length)
-const totalSize = computed(() => projectStore.projects.reduce((sum, p) => sum + (p.stats?.totalBytes || 0), 0))
+const totalSize = computed(() => projectStore.projects.reduce((sum, p) => sum + copySize(p.stats), 0))
+
+/** Size of a project's copy, with the files kept from earlier runs. */
+function copySize(stats: any): number {
+  const kept = Object.values<{ bytes: number }>(stats?.kept ?? {})
+  return kept.reduce((sum, { bytes }) => sum + bytes, stats?.totalBytes || 0)
+}
 
 async function quickCreate(): Promise<void> {
   if (!canQuickCreate.value || creating.value) return

@@ -76,6 +76,10 @@ export class Crawler extends EventEmitter {
   private guessedUrls = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
   private externalPagesQueued = 0
+  /** Files of earlier runs found on disk, by url. */
+  private savedFiles = new Map<string, { type: ResourceType; bytes: number }>()
+  /** Those that this run left as they are; reported in stats.kept. */
+  private keptUrls = new Set<string>()
   private pausedAt = 0
   /** Time spent paused; not part of the duration. */
   private pausedMs = 0
@@ -215,7 +219,9 @@ export class Crawler extends EventEmitter {
       this.restoreSavedFiles()
       // Pages saved before the interruption count for the page limit.
       this.pagesSaved = [...this.savedContentTypes.values()].filter((mime) => mime.includes('html')).length
-      this.queue.markSeen(completedUrls.filter((url) => this.storage.isRestored(url)))
+      const present = completedUrls.filter((url) => this.storage.isRestored(url))
+      this.queue.markSeen(present)
+      for (const url of present) this.setKept(url, true)
       // Files that are gone (deleted, or the project got a new folder) are
       // downloaded again.
       const missing = this.stateManager
@@ -446,7 +452,25 @@ export class Crawler extends EventEmitter {
       if (isOldPageFile(file.localPath, file.contentType ?? '')) continue // download again
       this.storage.restore(file.url, file.localPath)
       if (file.contentType) this.savedContentTypes.set(file.url, file.contentType)
+      this.savedFiles.set(file.url, {
+        type: guessResourceType(file.url, file.contentType ?? ''),
+        bytes: file.size ?? 0
+      })
       if (file.rewritten) this.alreadyRewritten.add(file.url)
+    }
+  }
+
+  /** Count a file of an earlier run as part of the copy, or no longer. */
+  private setKept(url: string, isKept: boolean): void {
+    const file = this.savedFiles.get(url)
+    if (!file || this.keptUrls.has(url) === isKept) return
+    if (isKept) this.keptUrls.add(url)
+    else this.keptUrls.delete(url)
+    const sign = isKept ? 1 : -1
+    const { count, bytes } = this.stats.kept?.[file.type] ?? { count: 0, bytes: 0 }
+    this.stats.kept = {
+      ...this.stats.kept,
+      [file.type]: { count: count + sign, bytes: bytes + sign * file.bytes }
     }
   }
 
@@ -602,6 +626,7 @@ export class Crawler extends EventEmitter {
         if (result.notModified) {
           this.stats.skippedUrls++
           this.stats.unchangedUrls = (this.stats.unchangedUrls ?? 0) + 1
+          if (this.storage.isRestored(url)) this.setKept(url, true)
           // Unchanged pages are part of the copy and count for the page limit.
           if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
           this.log('debug', `Unchanged (304): ${url}`)
@@ -954,6 +979,7 @@ export class Crawler extends EventEmitter {
         const buffer = Buffer.from(response.body, 'utf-8')
         const savedPath = await this.storage.save(localPath, buffer, contentType, response.url)
         this.storage.register(response.url, savedPath)
+        this.setKept(response.url, false)
         this.savedContentTypes.set(response.url, contentType)
 
         this.stateManager.addUrl(this.project.id, response.url, pageUrl, depth, depth + 1)
@@ -1313,6 +1339,7 @@ export class Crawler extends EventEmitter {
     if (this.project.schedule?.incrementalOnly === true && this.storage.isRestored(url)) {
       // Update run: the copy on disk stays part of the mirror.
       if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
+      this.setKept(url, true)
       this.log('error', `Failed: ${url} — ${error}. Keeping the saved copy.`)
       this.emitStats()
       return

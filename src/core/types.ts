@@ -95,6 +95,8 @@ export interface CrawlStats {
   unchangedUrls?: number
   totalBytes: number
   filesDownloaded: number
+  /** Files of earlier runs that are still part of the copy, per type. */
+  kept?: Record<string, { count: number; bytes: number }>
   /** Pages where JS rendering failed and fell back to a static download. */
   renderFailures?: number
   startTime?: string
@@ -213,6 +215,8 @@ export interface SavedFile {
   contentType: string | null
   /** True once the links inside the file point to local paths. */
   rewritten: boolean
+  /** Bytes when it was downloaded; unknown to the CLI. */
+  size?: number | null
 }
 
 export const DEFAULT_USER_AGENT =

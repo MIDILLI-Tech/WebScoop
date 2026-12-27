@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
 import { StateManager } from '../state-manager'
-import { defaultCrawlConfig, defaultStats, type CrawlProject } from '../types'
+import { defaultCrawlConfig, defaultStats, type CrawlProject, type CrawlStats } from '../types'
 
 const page = (body: string): string =>
   `<html><head><link rel="stylesheet" href="/style.css"></head><body>${body}</body></html>`
@@ -139,6 +139,39 @@ describe('links across crawl runs', () => {
     await second.start()
     expect(second.getStats().filesDownloaded).toBe(1)
     expectAllLinksLocal()
+  })
+
+  it('counts the files kept from earlier runs', async () => {
+    const files = (stats: CrawlStats): number[] => {
+      const kept = Object.values(stats.kept ?? {})
+      return [
+        stats.filesDownloaded + kept.reduce((sum, { count }) => sum + count, 0),
+        stats.totalBytes + kept.reduce((sum, { bytes }) => sum + bytes, 0)
+      ]
+    }
+    const first = new Crawler(project, sm)
+    intercept = (path) => {
+      if (path !== '/slow') return false
+      first.cancel()
+      return true
+    }
+    await first.start()
+    intercept = () => false
+    const resumed = new Crawler(project, sm)
+    await resumed.start()
+    const all = files(resumed.getStats())
+    expect(all[0]).toBe(6)
+
+    const unchanged = new Crawler(incremental(), sm)
+    await unchanged.start()
+    expect(unchanged.getStats().filesDownloaded).toBe(0)
+    expect(files(unchanged.getStats())).toEqual(all)
+
+    // A changed file is counted once, with its new size
+    pages['/slow'] += '<p>new</p>'
+    const changed = new Crawler(incremental(), sm)
+    await changed.start()
+    expect(files(changed.getStats())).toEqual([all[0], all[1] + '<p>new</p>'.length])
   })
 
   it('keeps local links intact and links unchanged pages to newly saved files', async () => {

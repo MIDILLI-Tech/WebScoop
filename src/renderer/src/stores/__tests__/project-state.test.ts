@@ -44,6 +44,18 @@ describe('restoreLastRun', () => {
     expect(store.getWarcInfo('p')).toMatchObject({ status: 'saved', path: '/d/site.warc.gz' })
   })
 
+  it('includes the files kept from earlier runs', async () => {
+    api.getProjectLogs.mockResolvedValue([])
+    const store = useDownloadStore()
+    const kept = { html: { count: 3, bytes: 50 }, css: { count: 1, bytes: 5 } }
+    await store.restoreLastRun({ id: 'p', status: 'completed', stats: { ...stats, kept } })
+    expect(store.getStats('p')).toMatchObject({
+      downloaded: 16,
+      totalBytes: 1155,
+      byType: { html: { count: 15, bytes: 1150 }, css: { count: 1, bytes: 5 } }
+    })
+  })
+
   it('does not present an interrupted run as finished', async () => {
     const store = useDownloadStore()
     await store.restoreLastRun({ id: 'p', status: 'idle', stats })
