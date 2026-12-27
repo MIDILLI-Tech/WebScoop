@@ -689,7 +689,7 @@ async function selectBaseDir(): Promise<void> {
     const dir = await window.api.selectDirectory()
     if (dir) form.value.baseDir = dir
   } catch (err) {
-    console.error('Failed to select directory:', err)
+    downloadStore.reportError(err)
   }
 }
 
@@ -699,7 +699,7 @@ async function detectChromium(): Promise<void> {
     chromiumDetected.value = !!path
     chromiumPath.value = path
   } catch (err) {
-    console.error('Chromium detection failed:', err)
+    downloadStore.reportError(err)
   }
 }
 

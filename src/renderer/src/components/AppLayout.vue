@@ -115,7 +115,7 @@ async function createNewProject(): Promise<void> {
     }))
     router.push(`/project/${project.id}`)
   } catch (err) {
-    console.error('Failed to create project:', err)
+    downloadStore.reportError(err)
   }
 }
 </script>

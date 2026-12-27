@@ -191,7 +191,7 @@ async function deleteContextProject(): Promise<void> {
       router.push('/')
     }
   } catch (err) {
-    console.error('Failed to delete project:', err)
+    downloadStore.reportError(err)
   }
 }
 
@@ -211,9 +211,7 @@ async function openContextProjectInBrowser(): Promise<void> {
   const id = contextMenuProjectId.value
   closeContextMenu()
   if (!id) return
-  await browserServer.open(id).catch((err) => {
-    console.error('Failed to open in browser:', err)
-  })
+  await browserServer.open(id).catch(downloadStore.reportError)
 }
 
 async function duplicateContextProject(): Promise<void> {
@@ -224,7 +222,7 @@ async function duplicateContextProject(): Promise<void> {
   const dup = await projectStore.createProject(
     duplicateProjectData(project, projectStore.projects)
   ).catch((err) => {
-    console.error('Failed to duplicate project:', err)
+    downloadStore.reportError(err)
     return null
   })
 
@@ -244,21 +242,21 @@ async function pauseContextProject(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
   if (!project) return
-  await downloadStore.pauseCrawl(project.id).catch((err) => console.error('Failed to pause crawl:', err))
+  await downloadStore.pauseCrawl(project.id).catch(downloadStore.reportError)
 }
 
 async function resumeContextProject(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
   if (!project) return
-  await downloadStore.resumeCrawl(project.id).catch((err) => console.error('Failed to resume crawl:', err))
+  await downloadStore.resumeCrawl(project.id).catch(downloadStore.reportError)
 }
 
 async function cancelContextProject(): Promise<void> {
   const project = contextProject.value
   closeContextMenu()
   if (!project) return
-  await downloadStore.cancelCrawl(project.id).catch((err) => console.error('Failed to cancel crawl:', err))
+  await downloadStore.cancelCrawl(project.id).catch(downloadStore.reportError)
 }
 
 onMounted(() => {
