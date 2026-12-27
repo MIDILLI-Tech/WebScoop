@@ -183,8 +183,9 @@ watch(
   }
 )
 
+// Not the length: a full buffer drops an old line for each new one
 watch(
-  () => logs.value.length,
+  () => logs.value.at(-1),
   async () => {
     if (autoScroll.value && scrollContainer.value) {
       await nextTick()
