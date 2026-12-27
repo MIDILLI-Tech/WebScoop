@@ -149,6 +149,7 @@ import { useProjectStore } from '../stores/project-store'
 import { useDownloadStore } from '../stores/download-store'
 import { useBrowserServer } from '../composables/useBrowserServer'
 import { duplicateProjectData } from '../utils/duplicate'
+import { searchText } from '../utils/search'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -264,12 +265,12 @@ onMounted(() => {
 })
 
 const filteredProjects = computed(() => {
-  const q = (search.value ?? '').toLowerCase()
+  const q = searchText((search.value ?? '').trim())
   if (!q) return projectStore.projects
   return projectStore.projects.filter(
     (p) =>
-      p.name.toLowerCase().includes(q) ||
-      p.url.toLowerCase().includes(q)
+      searchText(p.name).includes(q) ||
+      searchText(p.url).includes(q)
   )
 })
 

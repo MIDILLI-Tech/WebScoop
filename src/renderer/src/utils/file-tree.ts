@@ -1,3 +1,5 @@
+import { searchText } from './search'
+
 export interface TreeNode {
   name: string
   path: string
@@ -8,9 +10,9 @@ export interface TreeNode {
 
 /** Keep matching files and folders; a matching folder keeps all its content. */
 export function filterTree(nodes: TreeNode[], search: string): TreeNode[] {
-  const query = search.toLowerCase()
+  const query = searchText(search)
   return nodes.reduce<TreeNode[]>((result, node) => {
-    if (node.name.toLowerCase().includes(query)) {
+    if (searchText(node.name).includes(query)) {
       result.push(node)
     } else if (node.isDir) {
       const children = filterTree(node.children || [], query)

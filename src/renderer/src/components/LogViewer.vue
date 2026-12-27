@@ -104,6 +104,7 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
+import { searchText } from '../utils/search'
 import { copyWarcPath, revealWarc } from '../utils/warc'
 
 const { t } = useI18n()
@@ -123,8 +124,8 @@ const logs = computed(() => downloadStore.getLogs(props.projectId))
 const filteredLogs = computed(() => {
   let result = logs.value.filter(l => levelFilter.value.includes(l.level))
   if (search.value) {
-    const q = search.value.toLowerCase()
-    result = result.filter(l => l.message.toLowerCase().includes(q) || (l.url && l.url.toLowerCase().includes(q)))
+    const q = searchText(search.value)
+    result = result.filter(l => searchText(l.message).includes(q) || (l.url && searchText(l.url).includes(q)))
   }
   return result
 })

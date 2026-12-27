@@ -19,5 +19,6 @@ describe('filterTree', () => {
   it('finds files and drops branches without a match', () => {
     expect(paths(filterTree(tree, '.css'))).toEqual(['site', 'site/s.css'])
     expect(filterTree(tree, 'missing')).toEqual([])
+    expect(filterTree([file('İletişim.html')], 'iletisim')).toHaveLength(1)
   })
 })
