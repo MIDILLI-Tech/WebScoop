@@ -44,10 +44,14 @@ export function rewriteHtml(
     context = { ...context, baseUrl: base.url, fromPath: base.localPath }
   }
 
-  const result = html.replace(MARKUP, (part) => (part.startsWith('<!--') ? part : rewriteMarkup(part, context)))
+  const result = rewriteTags(html, context)
   return base
     ? result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
     : result
+}
+
+function rewriteTags(html: string, context: RewriteContext): string {
+  return html.replace(MARKUP, (part) => (part.startsWith('<!--') ? part : rewriteMarkup(part, context)))
 }
 
 /**
@@ -62,7 +66,18 @@ const TAG_LINK =
 /** In scripts, "data = 'menu'" is a variable. */
 const SCRIPT_LINK = /((?:href|src|poster|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
 
+const SRCDOC = /(\ssrcdoc\s*=\s*)(?:"([^"]*)"|'([^']*)')/i
+
 function rewriteMarkup(markup: string, context: RewriteContext): string {
+  // <iframe srcdoc="..."> holds a page of its own, rewritten once on its own
+  const srcdoc = /^<iframe\b/i.test(markup) ? SRCDOC.exec(markup) : null
+  if (srcdoc) {
+    const [attribute, prefix, double, single] = srcdoc
+    const inner = rewriteAttribute(double, single, (value) => rewriteTags(value, context))
+    const tag = rewriteMarkup(markup.replace(attribute, ''), context)
+    return tag.replace(/^<iframe/i, (open) => open + prefix + inner)
+  }
+
   let result = markup
 
   // Rewrite tag attributes: href, src, poster, data, action, background.

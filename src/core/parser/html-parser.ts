@@ -51,6 +51,12 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
     for (const url of findImports($(el).text(), type === 'module')) push(urls, url, 'js', base, 'import')
   })
 
+  // Page written inside the attribute; its links resolve like those outside
+  $('iframe[srcdoc]').each((_, el) => {
+    const inner = parseHtml($(el).attr('srcdoc') || '', base)
+    urls.push(...inner.filter((found) => found.sourceAttribute !== 'implicit'))
+  })
+
   // <img src> and <img srcset>
   $('img').each((_, el) => {
     const src = $(el).attr('src')
