@@ -115,9 +115,10 @@ export function rewriteModuleImports(
 
   let result = code
 
-  // import ... from "x"
+  // import ... from "x". The two alternatives must not overlap: text with many
+  // braces would take forever.
   result = result.replace(
-    /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*(["'])([^"'\n]+)\1/g,
+    /(?<![\w$.])import\s*(?:[^;"'`(){}]|\{[^}]*\})*?\bfrom\s*(["'])([^"'\n]+)\1/g,
     swapStatic
   )
 

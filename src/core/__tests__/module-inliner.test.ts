@@ -425,3 +425,10 @@ describe('inlineHtmlModuleScripts', () => {
     expect(result.html).not.toContain('import "./dep.js"')
   })
 })
+
+it('reads text with many braces after the word import quickly', () => {
+  const code = `// import ${'{a} '.repeat(26)}(\nimport {a, b as c} from "./x.js"`
+  const started = performance.now()
+  expect(rewriteModuleImports(code, () => './y.js')).toContain('import {a, b as c} from "./y.js"')
+  expect(performance.now() - started).toBeLessThan(200)
+})
