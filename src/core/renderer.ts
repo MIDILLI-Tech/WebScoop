@@ -1,7 +1,7 @@
 import puppeteer, { type Browser, type CookieData, type Page } from 'puppeteer-core'
 import { getAuthCookies, getAuthHeaders, isSameSiteHost, siteAddresses } from './downloader'
 import { startProxyRelay, type ProxyRelay } from './proxy-relay'
-import type { CrawlConfig } from './types'
+import { requestTimeout, type CrawlConfig } from './types'
 
 export interface CapturedApiResponse {
   url: string
@@ -110,7 +110,7 @@ export class JsRenderer {
     // login-protected and SPA pages render as the real user sees them.
     this.userAgent = config.userAgent || ''
     this.cookieHeader = getAuthCookies(config)
-    this.timeout = config.timeout ?? 30_000
+    this.timeout = requestTimeout(config.timeout)
     this.sessions.clear()
     this.captureAjax = config.captureAjax === true
     this.authHeaders = Object.fromEntries(

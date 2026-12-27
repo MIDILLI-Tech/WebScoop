@@ -219,6 +219,10 @@ export interface SavedFile {
   size?: number | null
 }
 
+/** An empty or zero timeout would wait forever for a server that never answers. */
+export const requestTimeout = (timeout: number | undefined): number =>
+  timeout && timeout > 0 ? timeout : 30_000
+
 export const DEFAULT_USER_AGENT =
   'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)'
 

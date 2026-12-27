@@ -610,7 +610,7 @@ onMounted(async () => {
       Object.assign(form.value.config, project.config)
       // Convert maxFileSize from bytes to MB for display
       form.value.config.maxFileSize = Math.round((project.config.maxFileSize ?? 104857600) / (1024 * 1024))
-      form.value.config.timeout = Math.round((project.config.timeout || 30000) / 1000)
+      form.value.config.timeout = (project.config.timeout || 30000) / 1000
       if (project.config.auth) Object.assign(form.value.config.auth, project.config.auth)
       if (project.config.filters) Object.assign(form.value.config.filters, project.config.filters)
     }
@@ -712,7 +712,8 @@ function buildConfig(): any {
   return {
     ...form.value.config,
     maxFileSize: form.value.config.maxFileSize * 1024 * 1024,
-    timeout: form.value.config.timeout * 1000
+    // An emptied field means the default, not "wait forever"
+    timeout: (form.value.config.timeout || 30) * 1000
   }
 }
 

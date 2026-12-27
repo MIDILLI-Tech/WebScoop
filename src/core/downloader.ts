@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { CookieJar } from 'tough-cookie'
 import PQueue from 'p-queue'
 import { request, ProxyAgent } from 'undici'
-import type { CrawlConfig, DownloadResult } from './types'
+import { requestTimeout, type CrawlConfig, type DownloadResult } from './types'
 
 export interface DownloadOptions {
   url: string
@@ -417,8 +417,8 @@ export class Downloader extends EventEmitter {
       headers,
       dispatcher: this.dispatcher ?? undefined,
       signal,
-      headersTimeout: this.config.timeout,
-      bodyTimeout: this.config.timeout
+      headersTimeout: requestTimeout(this.config.timeout),
+      bodyTimeout: requestTimeout(this.config.timeout)
     })
 
     const statusCode = res.statusCode
