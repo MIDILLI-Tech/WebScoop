@@ -135,3 +135,15 @@ describe('FilterEngine.shouldPersist', () => {
     expect(f.shouldPersist('https://example.com/b', 'text/html')).toBe(true)
   })
 })
+
+describe('FilterEngine country domains and fonts', () => {
+  it('does not treat a suffix such as edu.tr as the domain of the site', () => {
+    const allowed = (seed: string, host: string): boolean =>
+      new FilterEngine(config(), 3, 0, 'same-domain', `https://${seed}/`).isDomainAllowed(host)
+    expect(allowed('www.metu.edu.tr', 'cs.metu.edu.tr')).toBe(true)
+    expect(allowed('www.metu.edu.tr', 'www.other.edu.tr')).toBe(false)
+    expect(allowed('www.ankara.bel.tr', 'www.izmir.bel.tr')).toBe(false)
+    expect(allowed('www.a.gov.pl', 'www.b.gov.pl')).toBe(false)
+    expect(allowed('www.example.de', 'shop.example.de')).toBe(true)
+  })
+})

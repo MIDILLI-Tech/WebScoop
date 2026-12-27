@@ -10,13 +10,16 @@ const MULTI_LABEL_SUFFIXES = new Set([
   'com.au', 'net.au', 'org.au', 'edu.au',
   'co.nz', 'net.nz', 'org.nz',
   'com.br', 'net.br', 'org.br',
-  'com.tr', 'net.tr', 'org.tr', 'web.tr',
+  'com.tr', 'net.tr', 'org.tr', 'web.tr', 'bel.tr', 'gen.tr', 'k12.tr', 'pol.tr',
   'com.cn', 'net.cn', 'org.cn',
   'com.mx', 'com.ar', 'com.co',
   'co.in', 'net.in', 'org.in',
   'co.za', 'com.sg', 'com.hk', 'co.kr',
   'com.tw', 'co.il', 'com.sa'
 ])
+
+/** Names that country domains use as a suffix: metu.edu.tr, gov.pl, com.ua, ... */
+const GENERIC_SECOND_LEVEL = /^(ac|co|com|edu|gob|gouv|gov|mil|net|org|sch)\.[a-z]{2}$/
 
 /** Extensions that usually serve HTML pages with links to follow. */
 const PAGE_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.php', '.asp', '.aspx', '.jsp'])
@@ -199,7 +202,7 @@ export class FilterEngine {
 
     // Multi-label public suffixes (co.uk, com.tr, ...) need 3 labels
     const lastTwo = parts.slice(-2).join('.')
-    if (MULTI_LABEL_SUFFIXES.has(lastTwo)) {
+    if (MULTI_LABEL_SUFFIXES.has(lastTwo) || GENERIC_SECOND_LEVEL.test(lastTwo)) {
       return parts.slice(-3).join('.')
     }
     return lastTwo
