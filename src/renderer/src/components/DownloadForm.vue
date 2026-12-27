@@ -607,8 +607,10 @@ function usePreset(preset: PresetInfo): void {
 }
 
 onMounted(async () => {
-  const project = await projectStore.loadProject(props.projectId)
-  if (project) {
+  const stored = await projectStore.loadProject(props.projectId)
+  if (stored) {
+    // A copy: edits must not reach the project list before they are saved
+    const project = serializeForIpc(stored)
     form.value.name = project.name
     form.value.url = project.url
     savedOutputDir.value = project.outputDir
