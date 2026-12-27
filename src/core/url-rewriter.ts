@@ -62,7 +62,7 @@ const MARKUP =
   /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
 
 const TAG_LINK =
-  /((?:href|src|poster|background|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+  /((?:href|src|poster|background|data-(?:original|lazy|bg|background-image)|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
 /** In scripts, "data = 'menu'" is a variable. */
 const SCRIPT_LINK = /((?:href|src|poster|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
 

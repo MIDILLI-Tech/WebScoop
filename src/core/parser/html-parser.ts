@@ -5,6 +5,10 @@ import { findImports } from './js-parser'
 import { parseSrcset } from './srcset-parser'
 import { findCssUrls, refreshTarget } from '../url-rewriter'
 
+/** Lazy loaders also keep other values in these, so only image names count. */
+const LAZY_IMAGE_ATTRIBUTES = ['data-original', 'data-lazy', 'data-bg', 'data-background-image']
+const IMAGE_NAME = /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)([?#]|$)/i
+
 export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   // scriptingEnabled: false also reads the fallback content of <noscript>
   const $ = load(html, { scriptingEnabled: false })
@@ -51,6 +55,13 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
     for (const url of findImports($(el).text(), type === 'module')) push(urls, url, 'js', base, 'import')
   })
 
+  // <link rel="preload" as="image" imagesrcset>
+  $('link[imagesrcset]').each((_, el) => {
+    for (const entry of parseSrcset($(el).attr('imagesrcset') || '')) {
+      push(urls, entry, 'image', base, 'srcset')
+    }
+  })
+
   // Page written inside the attribute; its links resolve like those outside
   $('iframe[srcdoc]').each((_, el) => {
     const inner = parseHtml($(el).attr('srcdoc') || '', base)
@@ -70,14 +81,21 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   })
 
   // Pictures and frames that a script loads when they scroll into view
-  $('[data-src], [data-lazy-src], [data-srcset]').each((_, el) => {
+  $('[data-src], [data-lazy-src], [data-srcset], [data-lazy-srcset]').each((_, el) => {
     const src = $(el).attr('data-src') || $(el).attr('data-lazy-src')
     const type = $(el).is('iframe') ? 'html' : $(el).is('video, audio') ? 'media' : 'image'
     if (src && !$(el).is('script')) push(urls, src, type, base, 'data-src')
-    for (const entry of parseSrcset($(el).attr('data-srcset') || '')) {
-      push(urls, entry, 'image', base, 'srcset')
+    for (const name of ['data-srcset', 'data-lazy-srcset']) {
+      for (const entry of parseSrcset($(el).attr(name) || '')) push(urls, entry, 'image', base, 'srcset')
     }
   })
+  for (const name of LAZY_IMAGE_ATTRIBUTES) {
+    $(`[${name}]`).each((_, el) => {
+      const value = $(el).attr(name) || ''
+      const images = /url\(/i.test(value) ? findCssUrls(value) : IMAGE_NAME.test(value) ? [value] : []
+      for (const image of images) push(urls, image, 'image', base, name)
+    })
+  }
 
   // <meta http-equiv="refresh"> forwards to another page
   $('meta[http-equiv="refresh" i]').each((_, el) => {

@@ -91,6 +91,43 @@ function send(res: ServerResponse, type: string, body: string | Buffer, status =
   res.end(body)
 }
 
+describe('files that are easy to miss', () => {
+  it('saves imports of inline scripts, srcdoc pages and lazy images', async () => {
+    handler = (path, res) => {
+      if (path !== '/docs/intro') {
+        return send(res, path.endsWith('.js') ? 'text/javascript' : 'image/png', path.endsWith('.js') ? 'export default 1' : 'png')
+      }
+      html(res, `<head><link rel="preload" as="image" imagesrcset="/pre.png 2x"></head>
+        <script type="module">import a from "/mod.js"; import b from "vue"</script>
+        <script>import('/lazy.js'); var text = 'import "/no.js"'</script>
+        <script type="application/json">"import('/data.js')"</script>
+        <iframe title="t" srcdoc="<img src=&quot;/frame.png&quot;><p>&amp;lt;</p>"></iframe>
+        <iframe srcdoc='<img src="../frame2.png">'></iframe>
+        <img data-original="/orig.png"><img data-original="Title"><div data-bg="/bg.png"></div>
+        <div data-background-image="url(/bg2.png)"></div><img data-lazy-srcset="/set.png 2x">`)
+    }
+    const project = { ...createProject(), url: `http://127.0.0.1:${port}/docs/intro` }
+    await crawl(project)
+    expect(savedFiles()).toEqual([
+      'bg.png', 'bg2.png', 'docs/intro/index.html', 'frame.png', 'frame2.png', 'lazy.js', 'mod.js', 'orig.png', 'pre.png', 'set.png'
+    ])
+    const check = (page: string): void => {
+      expect(page).toContain('srcdoc="<img src=&quot;../../frame.png&quot;><p>&amp;lt;</p>" title="t"')
+      expect(page).toContain('../../frame2.png')
+      expect(page).toContain('data-original="../../orig.png"')
+      expect(page).toContain('data-original="Title"')
+      expect(page).toContain('data-bg="../../bg.png"')
+      expect(page).toContain('url(../../bg2.png)')
+      expect(page).toContain('imagesrcset="../../pre.png 2x"')
+      expect(page).not.toContain('from "/mod.js"')
+    }
+    check(read('docs/intro/index.html'))
+    // An update must not change links that are local already
+    await crawl({ ...project, schedule: { enabled: false, cron: '', incrementalOnly: true } })
+    check(read('docs/intro/index.html'))
+  })
+})
+
 describe('names of saved files', () => {
   it('follow the content for addresses without an extension', async () => {
     handler = (path, res) => {
