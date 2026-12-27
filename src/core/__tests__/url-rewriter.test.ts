@@ -36,6 +36,17 @@ describe('urlToFilePath', () => {
     const p = urlToFilePath(`https://example.com/${long}.html`)
     expect(p.length).toBeLessThanOrEqual(240)
   })
+
+  it('caps long names with a dot in the text', () => {
+    const paths = ['a', 'b'].map((end) =>
+      urlToFilePath(`https://example.com/wiki/Mr._${'long_title_'.repeat(25)}${end}`)
+    )
+    for (const path of paths) {
+      expect(path.length).toBeLessThanOrEqual(240)
+      expect(Math.max(...path.split('/').map((part) => part.length))).toBeLessThanOrEqual(120)
+    }
+    expect(paths[0]).not.toBe(paths[1])
+  })
 })
 
 describe('urlToApiFilePath', () => {

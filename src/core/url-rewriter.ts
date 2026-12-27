@@ -382,7 +382,7 @@ export function urlToFilePath(url: string): string {
 
   // Limit total path length
   if (localPath.length > 240) {
-    const ext = posix.extname(localPath)
+    const ext = shortExtension(localPath)
     localPath = localPath.slice(0, 200) + '_' + simpleHash(localPath) + ext
   }
 
@@ -427,6 +427,12 @@ function canonicalQuery(parsed: URL): string {
   return new URLSearchParams(params).toString()
 }
 
+/** In "Mr._Smith_goes_to_..." the text after the dot is no extension to keep. */
+function shortExtension(name: string): string {
+  const ext = posix.extname(name)
+  return ext.length <= 20 ? ext : ''
+}
+
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 
 function sanitizeFilename(name: string): string {
@@ -441,7 +447,7 @@ function sanitizeFilename(name: string): string {
   }
   // Limit segment length
   if (sanitized.length > 100) {
-    const ext = posix.extname(sanitized)
+    const ext = shortExtension(sanitized)
     sanitized = sanitized.slice(0, 80) + '_' + simpleHash(sanitized) + ext
   }
   return sanitized || '_'
