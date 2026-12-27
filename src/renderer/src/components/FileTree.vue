@@ -89,6 +89,7 @@ const browserServer = useBrowserServer()
 const downloadStore = useDownloadStore()
 const tree = ref<TreeNode[]>([])
 const search = ref<string | null>('')
+const indexPath = ref<string | null>(null)
 const totalFiles = ref(0)
 const totalSize = ref(0)
 const loading = ref(false)
@@ -98,22 +99,6 @@ const collapsedMatches = ref<Set<string>>(new Set())
 const filteredTree = computed(() => {
   if (!search.value) return tree.value
   return filterTree(tree.value, search.value)
-})
-
-const indexPath = computed(() => {
-  const findIndex = (nodes: TreeNode[]): string | null => {
-    for (const node of nodes) {
-      if (!node.isDir && /^index\.html?$/i.test(node.name)) return node.path
-    }
-    for (const node of nodes) {
-      if (node.isDir && node.children) {
-        const found = findIndex(node.children)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return findIndex(tree.value)
 })
 
 /** Flatten tree into a linear list, respecting expanded state */
@@ -180,11 +165,15 @@ async function refreshTree(): Promise<void> {
   loading.value = true
   try {
     const projectId = props.projectId
-    const data = await window.api.getProjectFiles(projectId)
+    const [data, startPage] = await Promise.all([
+      window.api.getProjectFiles(projectId),
+      window.api.getProjectIndexFile(projectId).catch(() => null)
+    ])
     if (projectId !== props.projectId) return
     const known = new Set(tree.value.map((node) => node.path))
     // No folder yet: do not keep showing the files of another project.
     tree.value = data?.tree ?? []
+    indexPath.value = startPage
     totalFiles.value = data?.totalFiles ?? 0
     totalSize.value = data?.totalSize ?? 0
     // Auto-expand new root-level directories
@@ -210,9 +199,7 @@ function openFile(filePath: string): void {
 
 function openIndexInBrowser(): void {
   if (!indexPath.value) return
-  browserServer.open(props.projectId).catch((err) => {
-    console.error('Failed to open in browser:', err)
-  })
+  browserServer.open(props.projectId).catch(downloadStore.reportError)
 }
 
 onMounted(refreshTree)
