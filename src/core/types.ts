@@ -35,6 +35,8 @@ export interface CrawlConfig {
   respectRobotsTxt: boolean
   enableJsRendering: boolean
   jsRenderWaitTime: number
+  /** Also save the pages listed in the site's sitemap, linked or not. */
+  useSitemap?: boolean
   /** Snapshot XHR/fetch responses as static files (requires JS rendering). */
   captureAjax?: boolean
   /** Also save a WARC 1.1 archive (.warc.gz) next to the output folder. */
@@ -249,6 +251,7 @@ export function defaultCrawlConfig(): CrawlConfig {
     timeout: 30_000,
     userAgent: DEFAULT_USER_AGENT,
     respectRobotsTxt: true,
+    useSitemap: false,
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,

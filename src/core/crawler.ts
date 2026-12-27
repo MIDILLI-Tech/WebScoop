@@ -16,6 +16,7 @@ import { defaultStats } from './types'
 import { UrlQueue } from './queue'
 import { Downloader, getAuthCookies, siteAddresses } from './downloader'
 import { FilterEngine, guessResourceType } from './filters'
+import { collectSitemapPages } from './sitemap'
 import { FileStorage, isOldPageFile } from './storage'
 import { StateManager } from './state-manager'
 import { RobotsParser } from './robots'
@@ -301,6 +302,12 @@ export class Crawler extends EventEmitter {
     }
 
     try {
+      // Normally read after the start page. A resumed run may be past that, and
+      // the interruption may have come before all pages were added.
+      if (pendingUrls.length > 0 && !this.queue.getQueuedUrls().includes(this.project.url)) {
+        await this.addSitemapPages()
+      }
+
       // Process queue
       await this.processQueue()
 
@@ -495,9 +502,12 @@ export class Crawler extends EventEmitter {
         if (!item) break
 
         this.activeCount++
-        const p = this.processUrl(item).finally(() => {
-          this.activeCount--
-        })
+        const isStartPage = item.url === this.project.url
+        const p = this.processUrl(item)
+          .then(() => (isStartPage ? this.addSitemapPages() : undefined))
+          .finally(() => {
+            this.activeCount--
+          })
         promises.push(p)
       }
 
@@ -506,6 +516,56 @@ export class Crawler extends EventEmitter {
 
     // Wait for all in-flight downloads
     await Promise.allSettled(promises)
+  }
+
+  /**
+   * Queue the pages listed in the site's sitemap. This happens after the start
+   * page: its redirect is known then, and its own links come first when the
+   * number of pages is limited. They count as one click from the start page.
+   */
+  private async addSitemapPages(): Promise<void> {
+    if (!this.config.useSitemap || this.config.maxPages === 1) return
+    if (this.cancelled || this.hasReachedPageLimit()) return
+
+    const { origin } = new URL(this.project.url)
+    const robots = this.config.respectRobotsTxt
+      ? await this.robotsFor(this.project.url)
+      : await this.fetchRobots(origin, null)
+    const declared = robots.getSitemaps().filter((url) => URL.canParse(url))
+    const result = await collectSitemapPages(
+      declared.length > 0 ? declared : [`${origin}/sitemap.xml`],
+      async (url) => {
+        if (this.cancelled) return null
+        try {
+          await this.downloader.waitForTurn(url)
+          return this.cancelled ? null : await this.downloader.getBuffer(url)
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err)
+          // Without an entry in robots.txt the address is only a guess
+          this.log(declared.length > 0 ? 'warn' : 'debug', `Sitemap could not be read: ${url} (${reason})`)
+          return null
+        }
+      }
+    )
+    if (this.cancelled) return
+
+    const before = this.queue.totalSeen
+    for (const [index, listed] of result.pages.entries()) {
+      // Keep the window and the running downloads responsive on long lists
+      if (index % 200 === 199) await this.delay(0)
+      if (this.cancelled) return
+      const url = this.toCrawledUrl(listed)
+      const isForeign = this.config.domainRestriction === 'any' && this.filter.isExternal(url)
+      if (isForeign || !this.filter.shouldCrawl(url, 1)) continue
+      const type = guessResourceType(url)
+      this.enqueueUrl(url, this.project.url, 0, type === 'other' ? 'html' : type)
+    }
+    if (result.files > 0) {
+      const added = this.queue.totalSeen - before
+      this.log('info', `Sitemap read: ${result.pages.length} pages listed, ${added} added`)
+    }
+    if (result.truncated) this.log('warn', 'The sitemap is very long; only its first part is used')
+    this.emitStats()
   }
 
   private async processUrl(item: QueueItem): Promise<void> {
@@ -1425,7 +1485,8 @@ export class Crawler extends EventEmitter {
     return robots
   }
 
-  private async fetchRobots(origin: string, host: string): Promise<RobotsParser> {
+  /** `host` is null when only the sitemaps are wanted, not the rules. */
+  private async fetchRobots(origin: string, host: string | null): Promise<RobotsParser> {
     const robots = new RobotsParser()
     try {
       const robotsUrl = `${origin}/robots.txt`
@@ -1433,7 +1494,7 @@ export class Crawler extends EventEmitter {
       robots.parse(robotsUrl, buffer.toString('utf-8'), this.config.userAgent)
 
       const delay = robots.getCrawlDelay()
-      if (delay > 0) {
+      if (delay > 0 && host !== null) {
         this.downloader.setCrawlDelay(host, delay)
         if (delay > this.config.requestDelay) {
           this.log('info', `robots.txt crawl-delay applied for ${host}: ${delay}ms`)
