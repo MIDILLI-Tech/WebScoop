@@ -39,6 +39,9 @@ function runBridge(
     getResponseHeader(): string | null {
       return null
     }
+    getAllResponseHeaders(): string {
+      return 'x-real: 1\r\n'
+    }
   }
 
   const win: Record<string, any> = {
@@ -116,12 +119,14 @@ describe('AJAX offline bridge', () => {
     expect(xhr.status).toBe(200)
     expect(xhr.responseText).toBe(STATS.body)
     expect(xhr.getResponseHeader('Content-Type')).toBe('application/json')
+    expect(xhr.getAllResponseHeaders()).toBe('content-type: application/json\r\n')
     expect(xhr.sent).toBe(false)
 
     const miss = new win.XMLHttpRequest()
     miss.open('GET', '/api/unknown')
     miss.send()
     expect(miss.sent).toBe(true)
+    expect(miss.getAllResponseHeaders()).toBe('x-real: 1\r\n')
   })
 })
 

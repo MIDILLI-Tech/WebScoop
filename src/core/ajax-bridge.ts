@@ -94,6 +94,7 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
     var originalOpen = XHR.prototype.open;
     var originalSend = XHR.prototype.send;
     var originalGetHeader = XHR.prototype.getResponseHeader;
+    var originalGetAllHeaders = XHR.prototype.getAllResponseHeaders;
     XHR.prototype.open = function (method, url) {
       this.__webscoopMethod = method;
       this.__webscoopUrl = url;
@@ -132,6 +133,11 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
         return this.__webscoopHit.contentType || null;
       }
       return originalGetHeader.apply(this, arguments);
+    };
+    // jQuery reads the type from here to know that an answer is JSON
+    XHR.prototype.getAllResponseHeaders = function () {
+      if (this.__webscoopHit) return 'content-type: ' + this.__webscoopHit.contentType + '\\r\\n';
+      return originalGetAllHeaders.apply(this, arguments);
     };
   }
 })();`
