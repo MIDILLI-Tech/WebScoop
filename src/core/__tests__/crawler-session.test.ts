@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
-import { Downloader } from '../downloader'
+import { Downloader, getAuthCookies } from '../downloader'
 import { JsRenderer } from '../renderer'
 import { StateManager } from '../state-manager'
 import { defaultCrawlConfig, defaultStats, type CrawlConfig, type CrawlProject } from '../types'
@@ -204,4 +204,12 @@ describe.skipIf(!chromium)('login in rendered pages', () => {
     expect(seen['localhost/']).toEqual({})
     expect(seen['localhost/landed']).toEqual({})
   }, 40_000)
+})
+
+it('accepts cookies copied together with the header name', () => {
+  const login = (cookies: string): string => getAuthCookies({ auth: { type: 'cookie', cookies } })
+  expect(login('Cookie: sid=1; theme=dark')).toBe('sid=1; theme=dark')
+  expect(login('cookie:\nsid=1')).toBe('sid=1')
+  expect(login('Set-Cookie: sid=1; Path=/')).toBe('Set-Cookie: sid=1; Path=/')
+  expect(login('cookie_consent=yes; cookie=2')).toBe('cookie_consent=yes; cookie=2')
 })

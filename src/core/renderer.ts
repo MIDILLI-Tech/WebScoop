@@ -341,7 +341,8 @@ export class JsRenderer {
     // Accepts browser-style pairs ("sid=x; theme=dark") and raw Set-Cookie
     // lines; attribute fragments are skipped.
     const cookies: CookieData[] = []
-    for (const frag of this.cookieHeader.split(/[;\r\n]+/)) {
+    for (const part of this.cookieHeader.split(/[;\r\n]+/)) {
+      const frag = part.replace(/^\s*set-cookie\s*:/i, '')
       const eq = frag.indexOf('=')
       if (eq <= 0) continue
       const name = frag.slice(0, eq).trim()

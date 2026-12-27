@@ -76,7 +76,9 @@ export function siteAddresses(url: string): string[] {
 
 /** Cookies of the project's login; kept but not used while the login is "none". */
 export function getAuthCookies(config: Pick<CrawlConfig, 'auth'>): string {
-  return (config.auth?.type !== 'none' && config.auth?.cookies) || ''
+  const cookies = (config.auth?.type !== 'none' && config.auth?.cookies) || ''
+  // Copied from the browser's developer tools together with the header name
+  return cookies.replace(/^\s*cookie\s*:\s*/gim, '')
 }
 
 /** Credential headers of the project; only for requests to its own host. */
