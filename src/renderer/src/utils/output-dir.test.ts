@@ -8,6 +8,10 @@ describe('projectOutputDir', () => {
     expect(projectOutputDir('/home/me', 'Example Inc.')).toBe('/home/me/example_inc_')
   })
 
+  it('writes the Turkish İ as a plain i', () => {
+    expect(projectOutputDir('/home/me', 'İstanbul Rehberi')).toBe('/home/me/istanbul_rehberi')
+  })
+
   it('is empty until both parts are known', () => {
     expect(projectOutputDir('', 'a')).toBe('')
     expect(projectOutputDir('/home/me', '')).toBe('')
