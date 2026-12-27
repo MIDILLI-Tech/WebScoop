@@ -435,6 +435,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings-store'
 import { projectOutputDir } from '../utils/output-dir'
+import { normalizeUrl, removeDoubledScheme } from '../utils/web-url'
 import { bytesToMb, mbToBytes } from '../utils/file-size'
 import { applyPreset, matchPreset, type PresetKey } from '../utils/presets'
 import { useProjectStore } from '../stores/project-store'
@@ -468,14 +469,9 @@ const crawlActive = computed(
   () => downloadStore.isRunning(props.projectId) || downloadStore.isPaused(props.projectId)
 )
 
-const urlValid = computed(() => {
-  try {
-    const u = new URL(form.value.url.trim())
-    return u.protocol === 'http:' || u.protocol === 'https:'
-  } catch {
-    return false
-  }
-})
+const urlValid = computed(
+  () => /^https?:/i.test(form.value.url.trim()) && normalizeUrl(form.value.url) !== null
+)
 const scheduleValid = ref(true)
 const canSave = computed(() => urlValid.value && scheduleValid.value)
 const chromiumDetected = ref(false)
@@ -834,7 +830,11 @@ watch(form, () => {
   emitUnsavedState()
 }, { deep: true })
 
-watch(() => form.value.url, autoFillName)
+watch(() => form.value.url, (url) => {
+  const corrected = removeDoubledScheme(url || '')
+  if (corrected !== (url || '').trim()) form.value.url = corrected
+  else autoFillName()
+})
 
 watch([
   () => form.value.config.concurrency,

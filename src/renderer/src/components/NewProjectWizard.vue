@@ -185,6 +185,7 @@ import { useProjectStore } from '../stores/project-store'
 import { useSettingsStore } from '../stores/settings-store'
 import { useDownloadStore } from '../stores/download-store'
 import { projectOutputDir } from '../utils/output-dir'
+import { normalizeUrl } from '../utils/web-url'
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.avif', '.bmp']
 // Typical downloadable files: archives, documents, installers and disk images.
@@ -260,19 +261,6 @@ watch(
 watch(url, () => {
   urlError.value = ''
 })
-
-function normalizeUrl(raw: string): string | null {
-  const value = raw.trim()
-  if (!value) return null
-  const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`
-  try {
-    const parsed = new URL(candidate)
-    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return null
-    return candidate
-  } catch {
-    return null
-  }
-}
 
 // The name follows a corrected address until the user edits it.
 let autoName = ''

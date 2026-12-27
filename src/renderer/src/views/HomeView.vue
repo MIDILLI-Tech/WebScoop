@@ -108,6 +108,7 @@ import { useProjectStore } from '../stores/project-store'
 import { storeToRefs } from 'pinia'
 import { useDownloadStore } from '../stores/download-store'
 import { formatDateTime, projectDate } from '../utils/datetime'
+import { normalizeUrl } from '../utils/web-url'
 import AppLogo from '../components/AppLogo.vue'
 
 const { t, locale } = useI18n()
@@ -119,17 +120,7 @@ const downloadStore = useDownloadStore()
 const quickUrl = ref('https://')
 const creating = ref(false)
 
-const canQuickCreate = computed(() => {
-  const raw = quickUrl.value.trim()
-  if (!raw) return false
-  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  try {
-    const parsed = new URL(candidate)
-    return ['http:', 'https:'].includes(parsed.protocol) && !!parsed.hostname
-  } catch {
-    return false
-  }
-})
+const canQuickCreate = computed(() => normalizeUrl(quickUrl.value) !== null)
 
 const recentProjects = computed(() =>
   [...projectStore.projects]
@@ -148,16 +139,8 @@ function copySize(stats: any): number {
 }
 
 async function quickCreate(): Promise<void> {
-  if (!canQuickCreate.value || creating.value) return
-  // Pasting a full URL behind the prefilled "https://" doubles the scheme.
-  const raw = quickUrl.value.trim().replace(/^https?:\/\/(?=https?:\/\/)/i, '')
-  const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  let hostname: string
-  try {
-    hostname = new URL(normalizedUrl).hostname
-  } catch {
-    return
-  }
+  const normalizedUrl = normalizeUrl(quickUrl.value)
+  if (!normalizedUrl || creating.value) return
 
   // The project:create handler adds the same defaults as for any new project,
   // so the whole site is downloaded.
@@ -165,7 +148,7 @@ async function quickCreate(): Promise<void> {
   try {
     const project = await projectStore.createProject({
       url: normalizedUrl,
-      name: hostname,
+      name: new URL(normalizedUrl).hostname,
       config: { useSitemap: true }
     })
     // Auto-start before navigating so the project opens on its status tab
