@@ -89,13 +89,22 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
       return originalFetch.apply(this, arguments);
     };
   }
+  function parseDocument(hit) {
+    if (typeof window.DOMParser !== 'function') return null;
+    var isHtml = /html/i.test(hit.contentType) && !/xhtml/i.test(hit.contentType);
+    return new window.DOMParser().parseFromString(hit.body, isHtml ? 'text/html' : 'application/xml');
+  }
+  var ANSWER = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseXML'];
   var XHR = window.XMLHttpRequest;
   if (XHR && XHR.prototype) {
     var originalOpen = XHR.prototype.open;
     var originalSend = XHR.prototype.send;
     var originalGetHeader = XHR.prototype.getResponseHeader;
     var originalGetAllHeaders = XHR.prototype.getAllResponseHeaders;
-    XHR.prototype.open = function (method, url) {
+    XHR.prototype.open = function (method, url, async) {
+      // The same object may be used for another request
+      if (this.__webscoopHit) for (var i = 0; i < ANSWER.length; i++) delete this[ANSWER[i]];
+      this.__webscoopSync = async === false;
       this.__webscoopMethod = method;
       this.__webscoopUrl = url;
       this.__webscoopHit = null;
@@ -107,10 +116,16 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
       if (!hit) return originalSend.apply(this, arguments);
       this.__webscoopHit = hit;
       var xhr = this;
-      setTimeout(function () {
+      function answer() {
         var response = hit.body;
+        var xml = null;
+        if (xhr.responseType === 'document' || (!xhr.responseType && /xml/i.test(hit.contentType))) {
+          xml = parseDocument(hit);
+        }
         if (xhr.responseType === 'json') {
           try { response = JSON.parse(hit.body); } catch (e) { response = null; }
+        } else if (xhr.responseType === 'document') {
+          response = xml;
         } else if (xhr.responseType === 'arraybuffer') {
           response = new TextEncoder().encode(hit.body).buffer;
         } else if (xhr.responseType === 'blob') {
@@ -122,11 +137,15 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
           Object.defineProperty(xhr, 'statusText', { configurable: true, value: 'OK' });
           Object.defineProperty(xhr, 'responseText', { configurable: true, value: hit.body });
           Object.defineProperty(xhr, 'response', { configurable: true, value: response });
+          Object.defineProperty(xhr, 'responseXML', { configurable: true, value: xml });
         } catch (e) {}
         xhr.dispatchEvent(new Event('readystatechange'));
         xhr.dispatchEvent(new Event('load'));
         xhr.dispatchEvent(new Event('loadend'));
-      }, 0);
+      }
+      // open(method, url, false): the page reads the answer right after send()
+      if (this.__webscoopSync) answer();
+      else setTimeout(answer, 0);
     };
     XHR.prototype.getResponseHeader = function (name) {
       if (this.__webscoopHit && String(name).toLowerCase() === 'content-type') {

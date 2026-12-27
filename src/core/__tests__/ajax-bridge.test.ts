@@ -140,3 +140,43 @@ describe('requests of a page opened from disk', () => {
     expect(fetchCalls).toHaveLength(0)
   })
 })
+
+describe('XMLHttpRequest details', () => {
+  it('answers synchronous requests before send() returns', () => {
+    const { win } = runBridge(buildAjaxBridgeScript([ITEMS]))
+    const xhr = new win.XMLHttpRequest()
+    xhr.open('GET', '/api/items', false)
+    xhr.send()
+    expect(xhr.status).toBe(200)
+    expect(xhr.responseText).toBe(ITEMS.body)
+  })
+
+  it('offers XML answers as a document', () => {
+    const feed = { url: 'https://example.com/feed', status: 200, contentType: 'text/xml', body: '<a/>' }
+    const { win } = runBridge(buildAjaxBridgeScript([feed, ITEMS]))
+    win.DOMParser = class {
+      parseFromString = (body: string, type: string): string => `${type} ${body}`
+    }
+    const load = (url: string, responseType = ''): any => {
+      const xhr = new win.XMLHttpRequest()
+      xhr.responseType = responseType
+      xhr.open('GET', url, false)
+      xhr.send()
+      return xhr
+    }
+    expect(load('/feed').responseXML).toBe('application/xml <a/>')
+    expect(load('/feed', 'document').response).toBe('application/xml <a/>')
+    expect(load('/api/items').responseXML).toBeNull()
+  })
+
+  it('forgets the old answer when the object is used again', () => {
+    const { win } = runBridge(buildAjaxBridgeScript([ITEMS]))
+    const xhr = new win.XMLHttpRequest()
+    xhr.open('GET', '/api/items', false)
+    xhr.send()
+    xhr.open('GET', '/api/unknown')
+    xhr.send()
+    expect(xhr.sent).toBe(true)
+    expect(xhr.responseText).toBeUndefined()
+  })
+})
