@@ -20,7 +20,7 @@ describe('parseJs module specifiers', () => {
   })
 
   it('ignores bare package specifiers', () => {
-    const urls = parseJs('import x from "react"; import("./local.js")', 'https://example.com/app.js')
+    const urls = parseJs('import x from "react"; import("react-dom"); import(`react-is`); import("./local.js")', 'https://example.com/app.js')
     expect(urls.some((entry) => entry.url === 'https://example.com/local.js')).toBe(true)
     expect(urls.some((entry) => entry.url.includes('react'))).toBe(false)
   })

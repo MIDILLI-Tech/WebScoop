@@ -16,13 +16,15 @@ const STATIC_IMPORTS = [
   /(?<![\w$.])import\s*["']([^"'\n]+)["']/g,
   /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g
 ]
+/** Browsers load only these; "vue" or "lodash" is the name of a package. */
+const IMPORT_ADDRESS = /^(\.{0,2}\/|https?:\/\/)/i
 const DYNAMIC_IMPORT = /(?<![\w$.])import\s*\(\s*["']([^"'\n]+)["']\s*\)/g
 
 /** Addresses that a script imports; package names such as "vue" are left out. */
 export function findImports(source: string, isModule = true): string[] {
   return [...(isModule ? STATIC_IMPORTS : []), DYNAMIC_IMPORT]
     .flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1].trim()))
-    .filter((specifier) => /^(\.{0,2}\/|https?:\/\/)/i.test(specifier))
+    .filter((specifier) => IMPORT_ADDRESS.test(specifier))
 }
 
 export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {
@@ -52,7 +54,7 @@ export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {
   // Pattern 4: Dynamic import()
   const dynamicImportPattern = /import\(\s*['"`]([^'"`]+)['"`]\s*\)/g
   for (const match of source.matchAll(dynamicImportPattern)) {
-    add(match[1])
+    if (IMPORT_ADDRESS.test(match[1].trim())) add(match[1])
   }
 
   // Pattern 5: Webpack/Vite chunk patterns (path-anchored only; bare
