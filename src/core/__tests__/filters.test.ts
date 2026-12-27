@@ -146,4 +146,14 @@ describe('FilterEngine country domains and fonts', () => {
     expect(allowed('www.a.gov.pl', 'www.b.gov.pl')).toBe(false)
     expect(allowed('www.example.de', 'shop.example.de')).toBe(true)
   })
+
+  it('filters fonts by their own format', () => {
+    const woff2 = ['https://example.com/f.woff2', 'font/woff2'] as const
+    const engine = (o: Partial<FilterConfig>): FilterEngine =>
+      new FilterEngine(config(o), 3, 0, 'any', 'https://example.com/')
+    expect(engine({ excludeExtensions: ['.ttf'] }).shouldPersist(...woff2)).toBe(true)
+    expect(engine({ excludeExtensions: ['.woff2'] }).shouldPersist(...woff2)).toBe(false)
+    expect(engine({ includeExtensions: ['.ttf'] }).shouldPersist(...woff2)).toBe(false)
+    expect(engine({ includeExtensions: ['.woff2'] }).shouldPersist('https://example.com/font?id=1', 'font/woff2')).toBe(true)
+  })
 })

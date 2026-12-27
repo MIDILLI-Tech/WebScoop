@@ -221,7 +221,7 @@ export class FilterEngine {
     if (mime.startsWith('image/gif')) return ['.gif']
     if (mime.startsWith('image/webp')) return ['.webp']
     if (mime.startsWith('image/svg')) return ['.svg']
-    if (mime.startsWith('font/')) return ['.woff', '.woff2', '.ttf', '.otf']
+    if (mime === 'font/sfnt') return ['.ttf', '.otf']
     return MIME_TO_EXT[mime] ? [MIME_TO_EXT[mime]] : []
   }
 }
