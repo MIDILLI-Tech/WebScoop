@@ -319,3 +319,17 @@ describe('files of other hosts', () => {
     expect(await get('/cdn.test/..%2f..%2fwebscoop-outside.txt')).not.toBe('outside')
   })
 })
+
+it('converts lazy images, objects and styles as well', () => {
+  const page = '/docs/intro/index.html'
+  expect(toRootRelativeLinks('<img data-src="../a.png" data-srcset="../b.png 2x">', page)).toBe(
+    '<img data-src="/docs/a.png" data-srcset="/docs/b.png 2x">'
+  )
+  expect(toRootRelativeLinks('<object type="x" data="../c.svg"></object>', page)).toContain('data="/docs/c.svg"')
+  expect(toRootRelativeLinks('<link imagesrcset="../d.png 1x"><div data-bg="./e.png">', page)).toBe(
+    '<link imagesrcset="/docs/d.png 1x"><div data-bg="/docs/intro/e.png">'
+  )
+  expect(toRootRelativeLinks('<p style="background:url(&quot;../f.png&quot;)"><style>p{b:url(./g.png)}</style>', page)).toBe(
+    '<p style="background:url(&quot;/docs/f.png&quot;)"><style>p{b:url(/docs/intro/g.png)}</style>'
+  )
+})

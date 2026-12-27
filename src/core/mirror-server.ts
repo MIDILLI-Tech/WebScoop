@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { findProjectIndexFile } from './project-index'
-import { getBaseHref, urlToFilePath } from './url-rewriter'
+import { getBaseHref, replaceBaseHref, urlToFilePath } from './url-rewriter'
 
 /**
  * Local HTTP server for an offline mirror.
@@ -51,6 +51,7 @@ const MIME_TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -278,18 +279,21 @@ export function toRootRelativeLinks(html: string, urlPath: string): string {
     }
   }
   // <base> itself is relative to the page, all other links to <base>
-  return html
-    .replace(/(<base\b[^>]*?\shref\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/i, (_full, prefix, quote) =>
-      `${prefix}${quote}${base.pathname}${quote}`
-    )
+  return (/^\.\.?\//.test(baseHref) ? replaceBaseHref(html, base.pathname) : html)
+    // The same attributes as in rewriteHtml, such as data-src of lazy images
     .replace(
-      /(\s(?:href|src|poster|action)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi,
+      /((?:\s(?:[\w:-]*(?:href|src|poster|background)|data-(?:original|lazy|bg|background-image)|action)|<object\b[^>]*?\sdata)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi,
       (_full, prefix, quote, link) => `${prefix}${quote}${resolveLink(link)}${quote}`
     )
     .replace(
-      /(\ssrcset\s*=\s*)(['"])([^'"]*)\2/gi,
+      /(\s[\w-]*srcset\s*=\s*)(['"])([^'"]*)\2/gi,
       (_full, prefix, quote, value: string) =>
         `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S*[^\s,])/g, (_m, sep, link) => sep + resolveLink(link))}${quote}`
+    )
+    // Styles inside the page
+    .replace(
+      /(url\(\s*(?:&quot;|&#39;|['"])?)(\.\.?\/[^'")\s&]*)/gi,
+      (_full, prefix, link) => prefix + resolveLink(link)
     )
 }
 
