@@ -19,8 +19,10 @@ export interface SkippedApiResponses {
 
 export interface RenderResult {
   html: string
-  /** Address of the page after following HTTP redirects. */
+  /** Address of the page after following redirects, also those of the page itself. */
   finalUrl: string
+  /** Encoding of the page; scripts and styles without their own use it too. */
+  charset?: string
   resources: string[]
   apiResponses: CapturedApiResponse[]
   skippedApiResponses: SkippedApiResponses
@@ -274,9 +276,20 @@ export class JsRenderer {
       await Promise.allSettled(pendingResponseTasks)
       const html = await page.content()
 
+      // A <meta> refresh loads another page after goto() has finished. This
+      // entry names the loaded document, also after history.pushState().
+      const loaded = await page
+        .evaluate(() => ({
+          address: performance.getEntriesByType('navigation')[0]?.name ?? '',
+          charset: document.characterSet
+        }))
+        .catch(() => null)
+      const address = loaded && /^https?:/i.test(loaded.address) ? loaded.address.split('#')[0] : null
+
       return {
         html,
-        finalUrl: response?.url() || url,
+        finalUrl: address ?? (response?.url() || url),
+        charset: loaded?.charset,
         resources: [...new Set(interceptedResources)],
         apiResponses: preferGetResponses(capturedResponses),
         skippedApiResponses
