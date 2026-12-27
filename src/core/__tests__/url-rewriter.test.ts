@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { urlToFilePath, urlToApiFilePath, computeRelativePath, rewriteHtml } from '../url-rewriter'
+import { urlToFilePath, urlToApiFilePath, computeRelativePath, rewriteCss, rewriteHtml } from '../url-rewriter'
 
 describe('urlToFilePath', () => {
   it('mirrors the URL structure under the hostname', () => {
@@ -130,5 +130,13 @@ describe('special cases in pages and styles', () => {
     expect(rewriteHtml('<!-- <base href="/"> --><base href="/"><img src="a.png">', page, lookup)).toBe(
       '<!-- <base href="/"> --><base href="../index.html"><img src="./a.png">'
     )
+  })
+
+  it('reads escaped characters in CSS addresses', () => {
+    const css = (value: string): string => rewriteCss(`a{b:${value}}`, 'https://example.com/c.css', lookup)
+    expect(css('url(/y\\ 8.png)')).toBe('a{b:url(./y%208.png)}')
+    expect(css('url("/a\\(1\\).png")')).toBe('a{b:url("./a%281%29.png")}')
+    expect(css('url(/a\\28 1\\29 .png)')).toBe('a{b:url(./a%281%29.png)}')
+    expect(css('url(\\"/not-css\\")')).toBe('a{b:url(\\"/not-css\\")}')
   })
 })

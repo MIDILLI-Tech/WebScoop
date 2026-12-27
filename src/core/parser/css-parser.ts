@@ -1,7 +1,7 @@
 import postcss from 'postcss'
 import valueParser from 'postcss-value-parser'
 import type { DiscoveredUrl } from '../types'
-import { findCssUrls } from '../url-rewriter'
+import { findCssUrls, unescapeCss } from '../url-rewriter'
 
 export function parseCss(css: string, baseUrl: string): DiscoveredUrl[] {
   const urls: DiscoveredUrl[] = []
@@ -52,14 +52,14 @@ function extractUrlsFromValue(
   parsed.walk((node) => {
     if (node.type === 'function' && /^(-webkit-)?image-set$/i.test(node.value)) {
       for (const child of node.nodes) {
-        if (child.type === 'string') resolveAndPush(urls, child.value, baseUrl, sourceAttr)
+        if (child.type === 'string') resolveAndPush(urls, unescapeCss(child.value), baseUrl, sourceAttr)
       }
     }
     if (node.type === 'function' && node.value.toLowerCase() === 'url') {
       const inner = valueParser.stringify(node.nodes).trim()
       const cleaned = inner.replace(/^['"]|['"]$/g, '')
       if (cleaned && !cleaned.startsWith('data:')) {
-        resolveAndPush(urls, cleaned, baseUrl, sourceAttr)
+        resolveAndPush(urls, unescapeCss(cleaned), baseUrl, sourceAttr)
       }
     }
   })

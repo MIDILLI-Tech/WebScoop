@@ -224,3 +224,14 @@ it('finds a folder that no other project uses', () => {
   expect(freeOutputDir('C:\\Dl\\other', used)).toBe('C:\\Dl\\other')
   expect(freeOutputDir('', used)).toBe('')
 })
+
+it('downloads files whose CSS address has escaped characters', async () => {
+  handler = (path, res) => {
+    if (path === '/') html(res, '<style>a{background:url(/y\\ 8.png)}</style><link rel="stylesheet" href="/m.css">')
+    else if (path === '/m.css') res.writeHead(200, { 'content-type': 'text/css' }).end('a{background:url(/a\\(1\\).png)}')
+    else res.writeHead(200, { 'content-type': 'image/png' }).end('x')
+  }
+  await new Crawler(createProject(), sm).start()
+  expect(hits).toEqual(expect.arrayContaining(['/y%208.png', '/a(1).png']))
+  expect(readFileSync(join(dir, 'mirror/127.0.0.1/m.css'), 'utf-8')).toContain('url(./a%281%29.png)')
+})

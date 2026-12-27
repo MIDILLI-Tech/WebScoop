@@ -258,8 +258,21 @@ function rewriteCssImports(css: string, context: RewriteContext): string {
   )
 }
 
-/** url(plain) or url("quoted"); only quoted ones may hold spaces and brackets. */
-const CSS_URL = /url\(\s*(?:(&quot;|&#39;|['"])([^\n]*?)\1|([^'")\s]+))\s*\)/gi
+/**
+ * url(plain) or url("quoted"); plain ones hold spaces and brackets only as "\ "
+ * or "\(". One that starts with \" is part of a string in a script.
+ */
+const CSS_URL =
+  /url\(\s*(?:(&quot;|&#39;|['"])([^\n]*?)\1|(?!\\["'])((?:\\[\da-f]{1,6}\s|\\[^\n]|[^'")\s\\])+))\s*\)/gi
+
+/** CSS writes special characters as "\(" or as their code, "\28 ". */
+export function unescapeCss(value: string): string {
+  return value.replace(/\\(?:([\da-f]{1,6})\s?|([^\n]))/gi, (_full, code, char) => {
+    if (!code) return char
+    const point = parseInt(code, 16)
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\uFFFD'
+  })
+}
 
 /** image-set("a.png" 1x, "b.png" 2x), where addresses need no url(). */
 const IMAGE_SET =
@@ -273,16 +286,24 @@ export function findCssUrls(css: string): string[] {
   const inImageSets = [...css.matchAll(IMAGE_SET)].flatMap((set) =>
     [...set[2].matchAll(IMAGE_SET_STRING)].map((match) => match[2])
   )
-  return [...css.matchAll(CSS_URL)].map((match) => match[2] ?? match[3]).concat(inImageSets).filter(Boolean)
+  return [...css.matchAll(CSS_URL)]
+    .map((match) => match[2] ?? match[3])
+    .concat(inImageSets)
+    .filter(Boolean)
+    .map(unescapeCss)
 }
 
 function rewriteCssUrls(content: string, context: RewriteContext): string {
+  const rewrite = (value: string): string | null => {
+    const address = unescapeCss(decodeAttribute(value))
+    const rewritten = rewriteUrl(address, context)
+    return rewritten === address ? null : rewritten.replace(/[\s"'()\\]/g, encodeLinkChar)
+  }
   const withImageSets = content.replace(IMAGE_SET, (_full, open, set: string) =>
     `${open}${set.replace(IMAGE_SET_STRING, (full, quote, value) => {
       if (!value) return full
-      const address = decodeAttribute(value)
-      const rewritten = rewriteUrl(address, context)
-      return rewritten === address ? full : `${quote}${rewritten}${quote}`
+      const rewritten = rewrite(value)
+      return rewritten === null ? full : `${quote}${rewritten}${quote}`
     })})`
   )
   // Quotes inside style="..." attributes are written as &quot;
@@ -291,9 +312,8 @@ function rewriteCssUrls(content: string, context: RewriteContext): string {
     (full, quote = '', quoted, plain) => {
       const rawUrl = quoted ?? plain
       if (!rawUrl) return full
-      const value = decodeAttribute(rawUrl)
-      const rewritten = rewriteUrl(value, context)
-      return rewritten === value ? full : `url(${quote}${rewritten}${quote})`
+      const rewritten = rewrite(rawUrl)
+      return rewritten === null ? full : `url(${quote}${rewritten}${quote})`
     }
   )
 }
