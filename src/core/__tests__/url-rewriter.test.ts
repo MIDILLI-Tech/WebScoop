@@ -117,3 +117,18 @@ describe('rewriteHtml', () => {
     expect(html).toContain('data:image/png;base64,AAA')
   })
 })
+
+describe('special cases in pages and styles', () => {
+  const lookup = (url: string): string | null =>
+    url.startsWith('https://example.com/') ? urlToFilePath(url) : null
+
+  it('ignores a <base> inside comments and scripts', () => {
+    const page = 'https://example.com/docs/intro.html'
+    for (const hidden of ['<!-- <base href="/"> -->', '<script>var tag = \'<base href="/">\'</script>']) {
+      expect(rewriteHtml(`<head>${hidden}</head><a href="/docs/next.html">n</a>`, page, lookup)).toContain('href="./next.html"')
+    }
+    expect(rewriteHtml('<!-- <base href="/"> --><base href="/"><img src="a.png">', page, lookup)).toBe(
+      '<!-- <base href="/"> --><base href="../index.html"><img src="./a.png">'
+    )
+  })
+})

@@ -45,9 +45,7 @@ export function rewriteHtml(
   }
 
   const result = rewriteTags(html, context)
-  return base
-    ? result.replace(BASE_TAG, (_full, prefix) => `${prefix}"${encodeAttribute(base.href)}"`)
-    : result
+  return base ? replaceBaseHref(result, base.href) : result
 }
 
 function rewriteTags(html: string, context: RewriteContext): string {
@@ -140,12 +138,26 @@ function dropCorsAttributes(html: string): string {
   )
 }
 
-const BASE_TAG = /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
+/** The first alternatives skip comments and scripts, where a <base> has no effect. */
+const BASE_TAG =
+  /<!--[\s\S]*?-->|<(?:script|style)\b[\s\S]*?<\/(?:script|style)\s*>|(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+
+function findBaseTag(html: string): RegExpExecArray | undefined {
+  for (const match of html.matchAll(BASE_TAG)) if (match[1]) return match
+  return undefined
+}
 
 /** Value of the page's <base href>; empty when it has none. */
 export function getBaseHref(html: string): string {
-  const match = BASE_TAG.exec(html)
+  const match = findBaseTag(html)
   return match ? decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '').trim() : ''
+}
+
+export function replaceBaseHref(html: string, href: string): string {
+  const match = findBaseTag(html)
+  if (!match) return html
+  const end = match.index + match[0].length
+  return `${html.slice(0, match.index)}${match[1]}"${encodeAttribute(href)}"${html.slice(end)}`
 }
 
 export interface LocalBase {
