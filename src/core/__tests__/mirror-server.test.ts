@@ -291,3 +291,31 @@ describe('MirrorServerRegistry', () => {
     await registry.closeAll()
   })
 })
+
+describe('files of other hosts', () => {
+  it('serves them from their folder next to the site', async () => {
+    const outputDir = join(makeTempDir(), 'mirror')
+    const page = (link: string): string => `<a href="${link}">x</a>`
+    write(join(outputDir, 'example.com', 'docs', 'index.html'), page('../../cdn.test/s.css'))
+    write(join(outputDir, 'example.com', 'own.test', 'a.txt'), 'site')
+    write(join(outputDir, 'own.test', 'a.txt'), 'other')
+    write(join(outputDir, 'cdn.test', 's.css'), 'css')
+    write(join(outputDir, 'cdn.test', 'sub', 'index.html'), page('../../example.com/docs/index.html'))
+    write(join(outputDir, 'state.json'), 'private')
+    write(join(dirname(outputDir), 'webscoop-outside.txt'), 'outside')
+    const server = await startMirrorServer((await resolveMirrorSite(outputDir, 'https://example.com/docs/'))!)
+    servers.push(server)
+    const get = async (path: string): Promise<string> => {
+      const res = await fetch(new URL(path, server.url))
+      return res.ok ? res.text() : String(res.status)
+    }
+    const linkIn = (html: string): string => /href="([^"]*)"/.exec(html)![1]
+
+    expect(await get(linkIn(await get('/docs/')))).toBe('css')
+    expect(linkIn(await get(linkIn(await get('/cdn.test/sub/'))))).toContain('cdn.test/s.css')
+    expect(await get('/own.test/a.txt')).toBe('site')
+    expect(await get('/state.json')).toBe('404')
+    expect(await get('/..%5cwebscoop-outside.txt')).not.toBe('outside')
+    expect(await get('/cdn.test/..%2f..%2fwebscoop-outside.txt')).not.toBe('outside')
+  })
+})

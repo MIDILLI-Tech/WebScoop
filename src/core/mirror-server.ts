@@ -19,6 +19,8 @@ import { getBaseHref, urlToFilePath } from './url-rewriter'
 export interface MirrorSite {
   /** Directory served as the web root (normally <outputDir>/<hostname>). */
   rootDir: string
+  /** Holds the folders of all hosts, for files the site loads from another one. */
+  outputDir?: string
   /** URL path (plus query) of the entry page, for example "/help/". */
   entryPath: string
   /** Absolute local file served for the entry path. */
@@ -143,6 +145,7 @@ export async function resolveMirrorSite(
     }
     return {
       rootDir,
+      outputDir,
       entryPath: `${entryPathname}${parsed.search}`,
       entryFile: startFile
     }
@@ -157,6 +160,7 @@ export async function resolveMirrorSite(
   const fallbackRoot = rel.startsWith('..') || isAbsolute(rel) ? outputDir : rootDir
   return {
     rootDir: fallbackRoot,
+    outputDir,
     entryPath: entryPathForFile(fallbackRoot, fallback),
     entryFile: fallback
   }
@@ -179,6 +183,19 @@ function resolveInside(rootDir: string, urlPath: string): string | null {
   if (rel === '') return root
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null
   return candidate
+}
+
+/**
+ * Links to another host lead to its folder next to the served one
+ * ("../cdn.example.com/a.css"), which the browser requests as
+ * /cdn.example.com/a.css. The site's own files come first.
+ */
+async function resolveRequest(site: MirrorSite, urlPath: string): Promise<string | null> {
+  const ownPath = resolveInside(site.rootDir, urlPath)
+  if (!ownPath || !site.outputDir || (await fileInfo(ownPath))) return ownPath
+  const host = urlPath.split('/').find(Boolean)
+  if (!host || !(await isDirectory(join(site.outputDir, host)))) return ownPath
+  return resolveInside(site.outputDir, urlPath) ?? ownPath
 }
 
 async function findIndexFile(dir: string): Promise<string | null> {
@@ -282,7 +299,10 @@ async function serveHtml(
   res: ServerResponse,
   filePath: string
 ): Promise<void> {
-  const urlPath = `/${encodeUrlPath(relative(resolve(site.rootDir), resolve(filePath)).split(sep).join('/'))}`
+  const inSite = relative(resolve(site.rootDir), resolve(filePath))
+  const isOtherHost = site.outputDir && (inSite.startsWith('..') || isAbsolute(inSite))
+  const path = isOtherHost ? relative(resolve(site.outputDir!), resolve(filePath)) : inSite
+  const urlPath = `/${encodeUrlPath(path.split(sep).join('/'))}`
   const body = Buffer.from(toRootRelativeLinks(await readFile(filePath, 'utf-8'), urlPath), 'utf-8')
   res.writeHead(200, {
     'Content-Type': MIME_TYPES['.html'],
@@ -377,7 +397,7 @@ async function handleRequest(
     return
   }
 
-  const filePath = resolveInside(site.rootDir, pathname)
+  const filePath = await resolveRequest(site, pathname)
   if (!filePath) {
     sendText(res, 403, 'Forbidden')
     return
