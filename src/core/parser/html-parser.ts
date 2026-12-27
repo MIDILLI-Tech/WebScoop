@@ -9,6 +9,9 @@ import { findCssUrls, refreshTarget } from '../url-rewriter'
 const LAZY_IMAGE_ATTRIBUTES = ['data-original', 'data-lazy', 'data-bg', 'data-background-image']
 const IMAGE_NAME = /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)([?#]|$)/i
 
+/** Links for browsers and services: a host to connect to, or another name of the page. */
+const TECHNICAL_RELATIONS = new Set(['preconnect', 'dns-prefetch', 'pingback', 'shortlink'])
+
 export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
   // scriptingEnabled: false also reads the fallback content of <noscript>
   const $ = load(html, { scriptingEnabled: false })
@@ -39,7 +42,9 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
       const byAs = as ? asToType(as) : 'other'
       const type = byAs !== 'other' ? byAs : guessLinkResourceType(href, base)
       push(urls, href, type, base, 'href')
-    } else push(urls, href, 'other', base, 'href')
+    } else if (rel.length === 0 || !rel.every((token) => TECHNICAL_RELATIONS.has(token))) {
+      push(urls, href, 'other', base, 'href')
+    }
   })
 
   // <script src>

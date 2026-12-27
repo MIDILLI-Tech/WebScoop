@@ -47,3 +47,15 @@ describe('parseHtml link resource types', () => {
     expect(urls.find((url) => url.url.endsWith('config.json'))?.type).toBe('other')
   })
 })
+
+it('leaves out links that only name a host or a service', () => {
+  const urls = parseHtml(
+    `<link rel="pingback" href="/xmlrpc.php"><link rel="preconnect" href="https://cdn.test/">
+     <link rel="dns-prefetch" href="//fonts.test"><link rel="shortlink" href="/?p=12">
+     <link rel="preconnect stylesheet" href="/s.css"><link rel="canonical" href="/page"><link href="/x">`,
+    base
+  )
+  expect(urls.filter((url) => url.sourceAttribute === 'href').map((url) => new URL(url.url).pathname)).toEqual([
+    '/s.css', '/page', '/x'
+  ])
+})
