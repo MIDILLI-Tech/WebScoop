@@ -155,6 +155,8 @@
     "openLoginWindow": "Giriş Penceresini Aç",
     "cookiesCaptured": "Çerezler başarıyla alındı ({count} çerez).",
     "loginWindowHint": "Bir tarayıcı penceresi açılacak. Normal şekilde giriş yapın, ardından \"Tamamlandı\"ya tıklayın.",
+    "loginWindowTitle": "Web sitesine giriş yap",
+    "loginWindowDone": "Tamamlandı – giriş yaptım",
     "presets": "Hızlı Ön Ayarlar",
     "unsavedHint": "Kaydedilmemiş değişiklikler",
     "liveNotice": "İndirme sürüyor. Eşzamanlı indirme, istek gecikmesi ve hız sınırı değişiklikleri anında uygulanır; diğer değişiklikler bir sonraki indirmede geçerli olur.",

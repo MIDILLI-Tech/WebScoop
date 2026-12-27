@@ -155,6 +155,8 @@
     "openLoginWindow": "打开登录窗口",
     "cookiesCaptured": "已成功获取 Cookie（{count} 个）。",
     "loginWindowHint": "将打开浏览器窗口。请正常登录，然后点击“完成”。",
+    "loginWindowTitle": "登录网站",
+    "loginWindowDone": "完成：我已登录",
     "presets": "快速预设",
     "unsavedHint": "未保存的更改",
     "liveNotice": "下载进行中。并行下载、请求间隔和速度限制的更改会立即生效；其他更改会保存到下一次下载。",

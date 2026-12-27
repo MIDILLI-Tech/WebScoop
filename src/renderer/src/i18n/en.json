@@ -155,6 +155,8 @@
     "openLoginWindow": "Open Login Window",
     "cookiesCaptured": "Cookies captured successfully ({count} cookies).",
     "loginWindowHint": "A browser window will open. Log in normally, then click \"Done\".",
+    "loginWindowTitle": "Log in to website",
+    "loginWindowDone": "Done — I have logged in",
     "presets": "Quick Presets",
     "unsavedHint": "Unsaved changes",
     "liveNotice": "Download in progress. Concurrency, request delay and speed limit changes apply live; all other changes are saved for the next download.",

@@ -7,7 +7,7 @@ let loadError = ''
 class FakeWindow extends EventEmitter {
   destroyed = false
   webContents = Object.assign(new EventEmitter(), {
-    executeJavaScript: async () => undefined,
+    executeJavaScript: vi.fn(async (_code: string) => undefined),
     session: {
       setProxy: vi.fn(async () => {}),
       closeAllConnections: async () => {},
@@ -93,6 +93,17 @@ it('connects through the proxy and logs in to it, but not to websites', async ()
   expect(answer).not.toHaveBeenCalled()
   webContents.emit('login', event, {}, { isProxy: true }, answer)
   expect(answer).toHaveBeenCalledWith('u', 'p')
+  windows.at(-1)!.emit('closed')
+  await result
+})
+
+it('names the button in the language of the app', async () => {
+  const { captureAuthCookies } = await import('../auth-manager')
+  const texts = { title: 'Giriş', done: 'Tamamlandı "x"' }
+  const result = captureAuthCookies('https://example.com/login', undefined, undefined, texts)
+  const { webContents } = windows.at(-1)!
+  webContents.emit('did-finish-load')
+  expect(webContents.executeJavaScript.mock.calls[0][0]).toContain('btn.textContent = "Tamamlandı \\"x\\" ✓";')
   windows.at(-1)!.emit('closed')
   await result
 })

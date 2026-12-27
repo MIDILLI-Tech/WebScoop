@@ -155,6 +155,8 @@
     "openLoginWindow": "Abrir ventana de inicio de sesión",
     "cookiesCaptured": "Cookies capturadas correctamente ({count} cookies).",
     "loginWindowHint": "Se abrirá una ventana del navegador. Inicia sesión con normalidad y luego haz clic en \"Listo\".",
+    "loginWindowTitle": "Iniciar sesión en el sitio web",
+    "loginWindowDone": "Listo: ya he iniciado sesión",
     "presets": "Ajustes rápidos",
     "unsavedHint": "Cambios sin guardar",
     "liveNotice": "Descarga en curso. Los cambios de descargas paralelas, retraso entre solicitudes y límite de velocidad se aplican en vivo; los demás cambios se guardan para la próxima descarga.",

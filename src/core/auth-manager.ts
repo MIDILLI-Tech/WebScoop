@@ -1,6 +1,11 @@
 import { BrowserWindow } from 'electron'
 import type { ProxyConfig } from './types'
 
+export interface LoginWindowTexts {
+  title: string
+  done: string
+}
+
 /**
  * Opens a mini browser window for the user to log in.
  * Returns the cookies of the site at `siteUrl` after the login; the login page
@@ -9,13 +14,14 @@ import type { ProxyConfig } from './types'
 export async function captureAuthCookies(
   loginUrl: string,
   siteUrl = loginUrl,
-  proxy?: ProxyConfig
+  proxy?: ProxyConfig,
+  texts: LoginWindowTexts = { title: 'Log in to website', done: 'Done — I have logged in' }
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const authWindow = new BrowserWindow({
       width: 900,
       height: 700,
-      title: 'Log in to website — WebScoop',
+      title: `${texts.title} — WebScoop`,
       webPreferences: {
         partition: 'persist:auth-session',
         nodeIntegration: false,
@@ -68,7 +74,7 @@ export async function captureAuthCookies(
           bar.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:999999;' +
             'background:#1565C0;padding:12px;text-align:center;font-family:system-ui;';
           const btn = document.createElement('button');
-          btn.textContent = 'Done — I have logged in ✓';
+          btn.textContent = ${JSON.stringify(`${texts.done} ✓`)};
           btn.style.cssText = 'background:#fff;color:#1565C0;border:none;padding:10px 32px;' +
             'border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;';
           btn.onclick = function() {

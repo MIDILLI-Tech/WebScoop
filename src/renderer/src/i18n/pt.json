@@ -155,6 +155,8 @@
     "openLoginWindow": "Abrir janela de login",
     "cookiesCaptured": "Cookies capturados com sucesso ({count} cookies).",
     "loginWindowHint": "Uma janela do navegador será aberta. Faça login normalmente e clique em \"Concluído\".",
+    "loginWindowTitle": "Fazer login no site",
+    "loginWindowDone": "Concluído – já fiz login",
     "presets": "Predefinições rápidas",
     "unsavedHint": "Alterações não salvas",
     "liveNotice": "Download em andamento. Alterações em downloads paralelos, atraso entre solicitações e limite de velocidade são aplicadas ao vivo; as demais são salvas para o próximo download.",

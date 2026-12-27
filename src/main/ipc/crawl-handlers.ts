@@ -306,7 +306,10 @@ export function registerCrawlHandlers(
     const settings = stateManager.getAppSettings()
     const proxy = settings.proxyEnabled ? proxyFromSettings(settings) : undefined
     if (proxy === null) throw new Error(mainT(settings.language, 'settings.proxyIncomplete'))
-    return captureAuthCookies(loginUrl, siteUrl, proxy)
+    return captureAuthCookies(loginUrl, siteUrl, proxy, {
+      title: mainT(settings.language, 'form.loginWindowTitle'),
+      done: mainT(settings.language, 'form.loginWindowDone')
+    })
   })
 
   async function stopCrawl(projectId: string): Promise<void> {

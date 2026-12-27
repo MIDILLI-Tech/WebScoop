@@ -155,6 +155,8 @@
     "openLoginWindow": "Ouvrir la fenêtre de connexion",
     "cookiesCaptured": "Cookies récupérés avec succès ({count} cookies).",
     "loginWindowHint": "Une fenêtre de navigateur va s'ouvrir. Connectez-vous normalement, puis cliquez sur « Terminé ».",
+    "loginWindowTitle": "Se connecter au site web",
+    "loginWindowDone": "Terminé – je suis connecté(e)",
     "presets": "Préréglages rapides",
     "unsavedHint": "Modifications non enregistrées",
     "liveNotice": "Téléchargement en cours. Les modifications de téléchargements parallèles, de délai entre les requêtes et de limite de vitesse s'appliquent en direct ; les autres modifications sont enregistrées pour le prochain téléchargement.",

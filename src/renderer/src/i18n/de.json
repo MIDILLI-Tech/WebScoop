@@ -155,6 +155,8 @@
     "openLoginWindow": "Anmeldefenster öffnen",
     "cookiesCaptured": "Cookies erfolgreich erfasst ({count} Cookies).",
     "loginWindowHint": "Ein Browserfenster wird geöffnet. Melden Sie sich normal an und klicken Sie dann auf \"Fertig\".",
+    "loginWindowTitle": "Auf der Website anmelden",
+    "loginWindowDone": "Fertig – ich bin angemeldet",
     "presets": "Schnellvorlagen",
     "unsavedHint": "Nicht gespeicherte Änderungen",
     "liveNotice": "Der Download läuft. Änderungen an Parallel-Downloads, Anfrageverzögerung und Geschwindigkeitslimit gelten sofort; alle anderen Änderungen werden für den nächsten Download gespeichert.",
