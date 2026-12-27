@@ -96,6 +96,14 @@ export const useSettingsStore = defineStore('settings', () => {
     { deep: true }
   )
 
+  /** Save a change that still waits for the timer, before the window closes. */
+  function flush(): void {
+    if (!autoSaveTimer) return
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
+    save().catch(() => {})
+  }
+
   async function detectChromium(): Promise<string> {
     const path = await window.api.detectChromium()
     if (path) {
@@ -124,6 +132,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loaded,
     load,
     save,
+    flush,
     detectChromium,
     setLanguage,
     setTheme

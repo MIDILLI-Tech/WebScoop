@@ -120,7 +120,10 @@ let unsubEvent: (() => void) | null = null
 let unsubLog: (() => void) | null = null
 let unsubSchedule: (() => void) | null = null
 
+const saveSettingsNow = (): void => settingsStore.flush()
+
 onMounted(async () => {
+  window.addEventListener('beforeunload', saveSettingsNow)
   systemDarkQuery.addEventListener('change', onSystemThemeChange)
   await settingsStore.load()
 
@@ -170,6 +173,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('beforeunload', saveSettingsNow)
   systemDarkQuery.removeEventListener('change', onSystemThemeChange)
   unsubEvent?.()
   unsubLog?.()
