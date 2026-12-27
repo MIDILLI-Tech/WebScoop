@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Crawler } from '../crawler'
+import { Downloader } from '../downloader'
 import { JsRenderer } from '../renderer'
 import { StateManager } from '../state-manager'
 import { defaultCrawlConfig, defaultStats, type CrawlConfig, type CrawlProject } from '../types'
@@ -96,6 +97,14 @@ describe('cookies', () => {
     }
     await crawl(createProject(auth({ type: 'cookie', cookies: pasted })))
     expect(cookies['/']).toBe(sent)
+  })
+
+  it.each(['https://shop.test/', 'http://shop.test/'])('keeps __Secure- and __Host- cookies of %s', (url) => {
+    const downloader = new Downloader(defaultCrawlConfig())
+    downloader.setCookies(url, 'a=1; __Secure-sid=2; __Host-id=3')
+    const sent = (address: string): string => downloader['cookieJar'].getCookieStringSync(address)
+    expect(sent('https://shop.test/cart/list')).toBe('a=1; __Secure-sid=2; __Host-id=3')
+    expect(sent('http://shop.test/')).toBe('a=1')
   })
 
   it('keeps a cookie that the site sets on its own', async () => {

@@ -290,9 +290,15 @@ export class Downloader extends EventEmitter {
       }
     }
 
-    for (const raw of rebuilt) {
+    for (const pair of rebuilt) {
+      // Bare pairs carry no attributes, but these names are refused without
+      let raw = pair
+      const secureOnly = /^__(secure|host)-/i.test(raw)
+      if (secureOnly && !/;\s*secure\s*(;|$)/i.test(raw)) raw += '; Secure'
+      if (/^__host-/i.test(raw) && !/;\s*path\s*=/i.test(raw)) raw += '; Path=/'
       try {
-        this.cookieJar.setCookieSync(raw, url)
+        // An http:// project address often redirects to https://
+        this.cookieJar.setCookieSync(raw, secureOnly ? url.replace(/^http:/i, 'https:') : url)
       } catch { /* skip invalid */ }
     }
   }
