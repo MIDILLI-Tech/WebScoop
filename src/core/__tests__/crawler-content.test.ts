@@ -331,3 +331,16 @@ it('reads scripts and styles without an encoding in that of their page', async (
   expect(read('new.js')).toBe('var a = "ş"')
   expect(read('s.css')).toContain('content:"ş"')
 })
+
+it('keeps the depth limit and optional files when pages are not saved', async () => {
+  handler = (path, res) => {
+    const next: Record<string, string> = { '/': '/a', '/a': '/b', '/b': '/c' }
+    html(res, `<a href="${next[path] ?? '/'}">next</a>`)
+  }
+  const project = createProject({ maxDepth: 1, filters: { ...defaultCrawlConfig().filters, excludeExtensions: ['.html'] } })
+  const crawler = new Crawler(project, sm)
+  await crawler.start()
+  expect(hits).toEqual(['/', '/a'])
+  // The missing favicon.ico was only a guess
+  expect(crawler.getStats().failedUrls).toBe(0)
+})

@@ -778,9 +778,7 @@ export class Crawler extends EventEmitter {
 
         const discoveredUrls = this.parseContent(url, buffer, contentType, htmlContent)
         this.downloader.discardBuffer(url)
-        for (const discovered of discoveredUrls) {
-          this.enqueueUrl(discovered.url, url, linkDepth)
-        }
+        this.enqueueDiscovered(discoveredUrls, url, linkDepth)
 
         this.emitStats()
         return
@@ -847,10 +845,7 @@ export class Crawler extends EventEmitter {
       }
 
       const discoveredUrls = this.parseContent(url, buffer, contentType, htmlContent)
-      for (const discovered of discoveredUrls) {
-        if (discovered.sourceAttribute === 'implicit') this.guessedUrls.add(this.toCrawledUrl(discovered.url))
-        this.enqueueUrl(discovered.url, url, linkDepth, discovered.type)
-      }
+      this.enqueueDiscovered(discoveredUrls, url, linkDepth)
 
       this.emitStats()
     } catch (err) {
@@ -953,6 +948,13 @@ export class Crawler extends EventEmitter {
     const { origin } = new URL(this.project.url)
     if (target.origin === origin || target.origin !== new URL(finalUrl).origin) return url
     return origin + target.pathname + target.search + target.hash
+  }
+
+  private enqueueDiscovered(found: DiscoveredUrl[], parentUrl: string, depth: number): void {
+    for (const { url, type, sourceAttribute } of found) {
+      if (sourceAttribute === 'implicit') this.guessedUrls.add(this.toCrawledUrl(url))
+      this.enqueueUrl(url, parentUrl, depth, type)
+    }
   }
 
   private enqueueUrl(foundUrl: string, parentUrl: string, parentDepth: number, discoveredType?: ResourceType): void {
