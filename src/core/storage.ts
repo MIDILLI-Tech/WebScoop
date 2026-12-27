@@ -61,7 +61,31 @@ export const MIME_TO_EXT: Record<string, string> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
-  'application/epub+zip': '.epub'
+  'application/epub+zip': '.epub',
+  'text/vtt': '.vtt',
+  'audio/aac': '.aac',
+  'audio/flac': '.flac',
+  'audio/x-flac': '.flac',
+  'audio/x-wav': '.wav',
+  'audio/webm': '.weba',
+  'audio/x-m4a': '.m4a',
+  'video/quicktime': '.mov',
+  'video/x-matroska': '.mkv',
+  'video/x-msvideo': '.avi',
+  'video/mpeg': '.mpeg',
+  'image/tiff': '.tif',
+  'image/apng': '.apng',
+  'application/rtf': '.rtf',
+  'text/rtf': '.rtf',
+  'application/vnd.oasis.opendocument.text': '.odt',
+  'application/vnd.oasis.opendocument.spreadsheet': '.ods',
+  'application/vnd.oasis.opendocument.presentation': '.odp',
+  'application/x-gzip': '.gz',
+  'application/x-tar': '.tar',
+  'application/x-bzip2': '.bz2',
+  'application/x-xz': '.xz',
+  'application/x-rar-compressed': '.rar',
+  'application/vnd.android.package-archive': '.apk'
 }
 const KNOWN_EXT = new Set([...Object.values(MIME_TO_EXT), '.mjs', '.cjs', '.jpeg', '.map'])
 

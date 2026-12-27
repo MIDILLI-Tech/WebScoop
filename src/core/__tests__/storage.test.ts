@@ -87,3 +87,20 @@ describe('FileStorage restored files', () => {
     }
   })
 })
+
+it('names subtitles, music, videos and archives by their type', async () => {
+  const types = {
+    'text/vtt; charset=utf-8': 'vtt',
+    'audio/flac': 'flac',
+    'video/quicktime': 'mov',
+    'application/vnd.oasis.opendocument.text': 'odt',
+    'application/x-tar': 'tar',
+    'application/unknown': 'bin'
+  }
+  for (const [type, ext] of Object.entries(types)) {
+    const path = `example.com/get/${ext}/index.html`
+    expect(await storage.save(path, Buffer.from('x'), type, `https://example.com/get/${ext}`)).toBe(
+      `example.com/get/${ext}.${ext}`
+    )
+  }
+})
