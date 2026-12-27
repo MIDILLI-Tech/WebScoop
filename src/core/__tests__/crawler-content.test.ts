@@ -316,3 +316,18 @@ describe('JS rendering', () => {
     expect(times[0] - started).toBeGreaterThanOrEqual(1400)
   }, 90_000)
 })
+
+it('reads scripts and styles without an encoding in that of their page', async () => {
+  handler = (path, res) => {
+    if (path === '/') {
+      return send(res, 'text/html', '<meta charset="windows-1254"><script src="/old.js"></script><script src="/new.js"></script><link rel="stylesheet" href="/s.css">')
+    }
+    // 0xFE is "ş" in windows-1254
+    if (path === '/new.js') return send(res, 'text/javascript', 'var a = "ş"')
+    send(res, path === '/old.js' ? 'text/javascript' : 'text/css', Buffer.from(path === '/old.js' ? 'var a = "\xfe"' : 'a::after{content:"\xfe"}', 'latin1'))
+  }
+  await crawl(createProject())
+  expect(read('old.js')).toBe('var a = "ş"')
+  expect(read('new.js')).toBe('var a = "ş"')
+  expect(read('s.css')).toContain('content:"ş"')
+})

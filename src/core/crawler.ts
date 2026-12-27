@@ -34,7 +34,7 @@ import {
   rewriteHtml,
   rewriteCss
 } from './url-rewriter'
-import { normalizeDecodedHtml, normalizeTextEncoding } from './text-encoding'
+import { normalizeDecodedHtml, normalizeTextEncoding, pageCharset } from './text-encoding'
 import {
   WarcWriter,
   getWarcPath,
@@ -73,6 +73,8 @@ export class Crawler extends EventEmitter {
   private alreadyRewritten = new Set<string>()
   /** url -> address it redirected to; relative links resolve against that. */
   private finalUrls = new Map<string, string>()
+  /** Encodings of the pages, for their scripts and styles. */
+  private pageCharsets = new Map<string, string>()
   /** Addresses that no page mentions (/favicon.ico); they may be missing. */
   private guessedUrls = new Set<string>()
   private activeDownloads = new Map<string, { downloaded: number; total: number }>()
@@ -201,6 +203,7 @@ export class Crawler extends EventEmitter {
     const completedUrls = sameSite ? this.stateManager.getCompletedUrls(this.project.id) : []
     const incremental = this.project.schedule?.incrementalOnly === true
     this.finalUrls.clear()
+    this.pageCharsets.clear()
     if (pendingUrls.length > 0 || incremental) {
       for (const { url, finalUrl } of this.stateManager.getFinalUrls(this.project.id)) {
         this.finalUrls.set(url, finalUrl)
@@ -660,6 +663,7 @@ export class Crawler extends EventEmitter {
         buffer = Buffer.from(rendered.html, 'utf-8')
         contentType = 'text/html'
         renderedHtml = true
+        if (rendered.charset) this.pageCharsets.set(url, rendered.charset)
 
         // Process dynamically discovered resources
         for (const res of rendered.resources) {
@@ -738,7 +742,10 @@ export class Crawler extends EventEmitter {
         mimeType === 'text/css' ||
         /javascript|ecmascript/.test(mimeType)
       ) {
-        buffer = normalizeTextEncoding(buffer, responseHeaders['content-type'] || '', mimeType)
+        const typeHeader = responseHeaders['content-type'] || ''
+        if (mimeType.includes('html')) this.pageCharsets.set(url, pageCharset(buffer, typeHeader))
+        const parentCharset = this.pageCharsets.get(item.parentUrl ?? '')
+        buffer = normalizeTextEncoding(buffer, typeHeader, mimeType, parentCharset)
         if (mimeType.includes('html')) htmlContent = buffer.toString('utf-8')
       }
 

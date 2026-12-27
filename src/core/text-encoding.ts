@@ -1,10 +1,26 @@
+import { isUtf8 } from 'node:buffer'
 import { load, loadBuffer, type CheerioAPI } from 'cheerio'
 import { decode as decodeWithWhatwgEncoding, labelToName } from 'whatwg-encoding'
 
+/** Encoding of a page as sent by the server; the browser default when none is given. */
+export function pageCharset(buffer: Buffer, contentType: string): string {
+  const head = buffer.subarray(0, 4096).toString('latin1')
+  return (
+    charsetFromContentType(contentType) ??
+    /<meta\b[^>]*\bcharset\s*=\s*["']?([^;"'\s/>]+)/i.exec(head)?.[1] ??
+    'windows-1252'
+  )
+}
+
+/**
+ * `parentCharset` is the encoding of the page that uses the file. Browsers read
+ * scripts and styles without an encoding of their own that way.
+ */
 export function normalizeTextEncoding(
   buffer: Buffer,
   contentType: string,
-  mimeType: string
+  mimeType: string,
+  parentCharset?: string
 ): Buffer {
   const mime = mimeType.toLowerCase()
   if (mime.includes('html')) {
@@ -22,11 +38,12 @@ export function normalizeTextEncoding(
   }
 
   if (mime.includes('css')) {
-    return Buffer.from(normalizeCssCharset(decodeCss(buffer, contentType)), 'utf-8')
+    return Buffer.from(normalizeCssCharset(decodeCss(buffer, contentType, parentCharset)), 'utf-8')
   }
 
   // Local files have no charset header, and the converted pages are UTF-8.
-  const encoding = labelToName(charsetFromContentType(contentType) ?? '')
+  const label = charsetFromContentType(contentType) ?? (isUtf8(buffer) ? '' : parentCharset)
+  const encoding = labelToName(label ?? '')
   if (/javascript|ecmascript/.test(mime) && encoding && encoding !== 'UTF-8') {
     return Buffer.from(decodeWithWhatwgEncoding(buffer, encoding), 'utf-8')
   }
@@ -41,8 +58,11 @@ export function normalizeDecodedHtml(html: string): string {
   return normalizeHtmlCharset(load(html))
 }
 
-function decodeCss(buffer: Buffer, contentType: string): string {
-  const cssLabel = charsetFromContentType(contentType) ?? charsetFromCss(buffer)
+function decodeCss(buffer: Buffer, contentType: string, parentCharset?: string): string {
+  const cssLabel =
+    charsetFromContentType(contentType) ??
+    charsetFromCss(buffer) ??
+    (isUtf8(buffer) ? undefined : parentCharset)
   const cssEncoding = cssLabel ? labelToName(cssLabel) ?? 'UTF-8' : 'UTF-8'
   return decodeWithWhatwgEncoding(buffer, cssEncoding)
 }
