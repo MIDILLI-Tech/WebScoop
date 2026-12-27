@@ -133,6 +133,8 @@
     "captureAjaxHint": "Guarda los datos que la página carga tras abrirse, para que también aparezcan sin conexión.",
     "warc": "Guardar también un archivo WARC",
     "warcHint": "Guarda una copia .warc.gz junto a la carpeta de descarga para herramientas de archivo como ReplayWeb.page. El sitio sin conexión se crea como siempre.",
+    "sitemap": "Usar el sitemap",
+    "sitemapHint": "Guarda también las páginas del sitemap.xml del sitio a las que ninguna otra página enlaza. Cuentan como un clic desde la página inicial.",
     "chromiumRequired": "Requiere un navegador Chromium",
     "chromiumDetected": "Chromium encontrado: {path}",
     "chromiumNotFound": "No se encontró Chromium. Instala Chrome/Chromium o indica la ruta en Configuración.",

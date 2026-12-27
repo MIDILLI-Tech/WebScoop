@@ -133,6 +133,8 @@
     "captureAjaxHint": "Speichert Daten, die eine Seite nach dem Öffnen lädt, damit sie auch offline erscheinen.",
     "warc": "WARC-Archiv zusätzlich speichern",
     "warcHint": "Speichert eine .warc.gz-Kopie neben dem Download-Ordner für Archivwerkzeuge wie ReplayWeb.page. Die Offline-Website wird wie gewohnt erstellt.",
+    "sitemap": "Sitemap verwenden",
+    "sitemapHint": "Speichert auch Seiten aus der sitemap.xml der Website, auf die keine andere Seite verlinkt. Sie zählen als ein Klick von der Startseite.",
     "chromiumRequired": "Erfordert einen Chromium-Browser",
     "chromiumDetected": "Chromium gefunden: {path}",
     "chromiumNotFound": "Chromium wurde nicht gefunden. Installieren Sie Chrome/Chromium oder legen Sie den Pfad in den Einstellungen fest.",

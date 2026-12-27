@@ -159,11 +159,15 @@ async function quickCreate(): Promise<void> {
     return
   }
 
-  // No config: the project:create handler applies the same defaults as for
-  // any new project, so the whole site is downloaded.
+  // The project:create handler adds the same defaults as for any new project,
+  // so the whole site is downloaded.
   creating.value = true
   try {
-    const project = await projectStore.createProject({ url: normalizedUrl, name: hostname })
+    const project = await projectStore.createProject({
+      url: normalizedUrl,
+      name: hostname,
+      config: { useSitemap: true }
+    })
     // Auto-start before navigating so the project opens on its status tab
     await downloadStore.startNewProject(project.id)
     router.push(`/project/${project.id}`)

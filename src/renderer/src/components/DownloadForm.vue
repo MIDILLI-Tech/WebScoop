@@ -160,6 +160,15 @@
           </v-col>
           <v-col cols="12">
             <v-switch
+              v-model="form.config.useSitemap"
+              :label="t('form.sitemap')"
+              :hint="t('form.sitemapHint')"
+              persistent-hint
+              color="primary"
+            />
+          </v-col>
+          <v-col cols="12">
+            <v-switch
               v-model="form.config.exportWarc"
               :label="t('form.warc')"
               :hint="t('form.warcHint')"
@@ -492,6 +501,7 @@ const form = ref({
     timeout: 30,
     userAgent: 'WebScoop/1.0 (https://github.com/MIDILLI-Tech/webscoop)',
     respectRobotsTxt: true,
+    useSitemap: false,
     enableJsRendering: false,
     jsRenderWaitTime: 3000,
     captureAjax: false,

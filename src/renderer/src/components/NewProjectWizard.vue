@@ -89,6 +89,15 @@
           class="mb-2"
         />
         <v-switch
+          v-if="!singlePage"
+          v-model="useSitemap"
+          :label="t('form.sitemap')"
+          :hint="t('form.sitemapHint')"
+          persistent-hint
+          color="primary"
+          class="mb-2"
+        />
+        <v-switch
           v-model="exportWarc"
           :label="t('form.warc')"
           :hint="t('form.warcHint')"
@@ -206,6 +215,7 @@ const singlePage = ref(false)
 const downloadImages = ref(true)
 const downloadFiles = ref(true)
 const dynamicData = ref(false)
+const useSitemap = ref(true)
 const exportWarc = ref(false)
 const baseDir = ref('')
 const domainRestriction = ref<'same-host' | 'same-domain' | 'any'>('same-host')
@@ -235,6 +245,7 @@ watch(
     downloadImages.value = true
     downloadFiles.value = true
     dynamicData.value = false
+    useSitemap.value = true
     exportWarc.value = false
     domainRestriction.value = 'same-host'
     maxExternalDepth.value = 1
@@ -305,7 +316,10 @@ async function createProject(start: boolean): Promise<void> {
     return
   }
 
-  const config: Record<string, unknown> = { concurrency: concurrency.value }
+  const config: Record<string, unknown> = {
+    concurrency: concurrency.value,
+    useSitemap: useSitemap.value && !singlePage.value
+  }
   if (singlePage.value) {
     config.maxDepth = 1
     config.maxPages = 1

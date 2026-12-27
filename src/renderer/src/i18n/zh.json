@@ -133,6 +133,8 @@
     "captureAjaxHint": "保存页面打开后加载的数据，使其离线时也能显示。",
     "warc": "同时保存 WARC 归档",
     "warcHint": "在下载文件夹旁保存 .warc.gz 副本，供 ReplayWeb.page 等归档工具使用。离线网站仍照常生成。",
+    "sitemap": "使用站点地图",
+    "sitemapHint": "同时保存网站 sitemap.xml 中没有其他页面链接的页面。这些页面按距起始页 1 次点击计算。",
     "chromiumRequired": "需要 Chromium 浏览器",
     "chromiumDetected": "已找到 Chromium：{path}",
     "chromiumNotFound": "未找到 Chromium。请安装 Chrome/Chromium 或在设置中指定路径。",

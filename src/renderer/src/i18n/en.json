@@ -133,6 +133,8 @@
     "captureAjaxHint": "Saves the data a page loads after opening, so it also appears offline.",
     "warc": "Also save a WARC archive",
     "warcHint": "Saves a .warc.gz copy next to the download folder for archive tools such as ReplayWeb.page. The offline site is still saved as usual.",
+    "sitemap": "Use the sitemap",
+    "sitemapHint": "Also saves pages from the website's sitemap.xml that no other page links to. They count as one click from the start page.",
     "chromiumRequired": "Requires Chromium browser",
     "chromiumDetected": "Chromium found: {path}",
     "chromiumNotFound": "Chromium not found. Please install Chrome/Chromium or set the path in Settings.",

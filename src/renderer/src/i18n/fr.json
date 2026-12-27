@@ -133,6 +133,8 @@
     "captureAjaxHint": "Enregistre les données chargées après l'ouverture de la page, pour les afficher aussi hors ligne.",
     "warc": "Enregistrer aussi une archive WARC",
     "warcHint": "Enregistre une copie .warc.gz à côté du dossier de téléchargement pour les outils d'archivage comme ReplayWeb.page. Le site hors ligne est créé comme d'habitude.",
+    "sitemap": "Utiliser le sitemap",
+    "sitemapHint": "Enregistre aussi les pages du sitemap.xml du site vers lesquelles aucune autre page ne pointe. Elles comptent comme un clic depuis la page de départ.",
     "chromiumRequired": "Nécessite un navigateur Chromium",
     "chromiumDetected": "Chromium détecté : {path}",
     "chromiumNotFound": "Chromium introuvable. Installez Chrome/Chromium ou indiquez le chemin dans les paramètres.",

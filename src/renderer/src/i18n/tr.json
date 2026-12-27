@@ -133,6 +133,8 @@
     "captureAjaxHint": "Sayfanın açıldıktan sonra yüklediği verileri kaydeder, böylece çevrimdışıyken de görünür.",
     "warc": "WARC arşivini de kaydet",
     "warcHint": "İndirme klasörünün yanına ReplayWeb.page gibi arşiv araçları için bir .warc.gz kopyası kaydeder. Çevrimdışı site her zamanki gibi oluşturulur.",
+    "sitemap": "Site haritasını kullan",
+    "sitemapHint": "Web sitesinin sitemap.xml dosyasındaki, hiçbir sayfadan bağlantı verilmeyen sayfaları da kaydeder. Bunlar başlangıç sayfasından bir tık uzakta sayılır.",
     "chromiumRequired": "Chromium tarayıcısı gerektirir",
     "chromiumDetected": "Chromium bulundu: {path}",
     "chromiumNotFound": "Chromium bulunamadı. Lütfen Chrome/Chromium yükleyin veya Ayarlar'dan yolu belirtin.",

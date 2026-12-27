@@ -5,6 +5,7 @@ interface PresetConfig {
   maxPages: number
   enableJsRendering: boolean
   captureAjax: boolean
+  useSitemap?: boolean
   filters: { includeExtensions: string[]; excludeExtensions: string[] }
 }
 
@@ -18,6 +19,7 @@ function preset(
     maxPages: 0,
     enableJsRendering: false,
     captureAjax: false,
+    useSitemap: false,
     ...overrides,
     filters: { includeExtensions, excludeExtensions: [] }
   }
@@ -25,9 +27,9 @@ function preset(
 
 /** Every preset sets every field, so nothing is left over from another one. */
 const PRESETS: Record<PresetKey, PresetConfig> = {
-  full: preset(10),
+  full: preset(10, { useSitemap: true }),
   // Render pages with a real browser and keep XHR/fetch responses.
-  webapp: preset(10, { enableJsRendering: true, captureAjax: true }),
+  webapp: preset(10, { enableJsRendering: true, captureAjax: true, useSitemap: true }),
   images: preset(3, {}, ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']),
   // Only the start page (plus its assets): cap page count AND depth.
   single: preset(1, { maxPages: 1 }),
@@ -43,7 +45,10 @@ export function applyPreset(config: PresetConfig, key: PresetKey): void {
   config.filters.excludeExtensions = []
 }
 
-/** The preset whose values the config currently has, if any. */
+/**
+ * The preset whose values the config currently has, if any. The sitemap is left
+ * out: projects from older versions do not have it.
+ */
 export function matchPreset(config: PresetConfig): PresetKey | null {
   const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((v) => b.includes(v))
   return (
