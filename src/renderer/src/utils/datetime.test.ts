@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDateTime, projectDate, regionalLocale } from './datetime'
+import { formatDateTime, formatLogTime, logTimestamp, projectDate, regionalLocale } from './datetime'
 
 // Local time without a zone, so the result does not depend on the machine.
 const value = '2026-03-09T14:05:00'
@@ -38,5 +38,18 @@ describe('projectDate', () => {
     expect(projectDate({ status: 'completed', updatedAt, stats })).toBe(stats.endTime)
     expect(projectDate({ status: 'completed', updatedAt })).toBe(updatedAt)
     expect(projectDate({ status: 'crawling', updatedAt, stats })).toBe(updatedAt)
+  })
+})
+
+describe('log times', () => {
+  const time = new Date(2026, 2, 9, 14, 5, 7).getTime()
+
+  it('shows the time in the language of the app', () => {
+    expect(formatLogTime(time, 'tr', [])).toBe('14:05:07')
+    expect(plain(formatLogTime(time, 'en', ['en-US']))).toBe('2:05:07 PM')
+  })
+
+  it('writes the day into copied logs', () => {
+    expect(logTimestamp(time)).toBe('2026-03-09 14:05:07')
   })
 })

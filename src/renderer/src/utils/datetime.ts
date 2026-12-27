@@ -27,6 +27,23 @@ export function formatDateTime(
   }).format(date)
 }
 
+/** Time of a log line, in the app language. */
+export function formatLogTime(
+  timestamp: number,
+  language: string,
+  systemLocales?: readonly string[]
+): string {
+  return new Date(timestamp).toLocaleTimeString(regionalLocale(language, systemLocales))
+}
+
+/** Local date and time for copied logs, "2026-03-09 14:05:07": they may span several days. */
+export function logTimestamp(timestamp: number): string {
+  const date = new Date(timestamp)
+  const two = (value: number): string => String(value).padStart(2, '0')
+  const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-')
+  return `${day} ${[date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join(':')}`
+}
+
 /** When a project finished; for all others, when it last changed. */
 export function projectDate(project: {
   status: string

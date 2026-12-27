@@ -60,7 +60,7 @@
     >
       <template #default="{ item }">
         <div class="log-entry d-flex align-center" :class="[`log-${item.level}`, { 'log-entry--warc': isWarcEntry(item) }]">
-          <span class="log-time mono text-medium-emphasis mr-2">{{ formatTime(item.timestamp) }}</span>
+          <span class="log-time mono text-medium-emphasis mr-2">{{ formatLogTime(item.timestamp, locale) }}</span>
           <v-icon
             :icon="isWarcEntry(item) ? 'mdi-archive-outline' : levelIcon(item.level)"
             :color="isWarcEntry(item) ? 'primary' : levelColor(item.level)"
@@ -104,10 +104,11 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDownloadStore } from '../stores/download-store'
+import { formatLogTime, logTimestamp } from '../utils/datetime'
 import { searchText } from '../utils/search'
 import { copyWarcPath, revealWarc } from '../utils/warc'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const downloadStore = useDownloadStore()
 
 const props = defineProps<{
@@ -134,11 +135,6 @@ const infoCount = computed(() => logs.value.filter(l => l.level === 'info').leng
 const warnCount = computed(() => logs.value.filter(l => l.level === 'warn').length)
 const errorCount = computed(() => logs.value.filter(l => l.level === 'error').length)
 
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  return d.toLocaleTimeString()
-}
-
 function levelIcon(level: string): string {
   return level === 'error' ? 'mdi-alert-circle' : level === 'warn' ? 'mdi-alert' : 'mdi-information'
 }
@@ -153,12 +149,12 @@ function levelColor(level: string): string {
 }
 
 function copyLogs(): void {
-  const text = filteredLogs.value.map(l => `[${formatTime(l.timestamp)}] [${l.level}] ${l.message}`).join('\n')
+  const text = filteredLogs.value.map(l => `[${logTimestamp(l.timestamp)}] [${l.level}] ${l.message}`).join('\n')
   navigator.clipboard.writeText(text)
 }
 
 function exportLogs(): void {
-  const text = filteredLogs.value.map(l => `[${formatTime(l.timestamp)}] [${l.level}] ${l.message} ${l.url || ''}`).join('\n')
+  const text = filteredLogs.value.map(l => `[${logTimestamp(l.timestamp)}] [${l.level}] ${l.message} ${l.url || ''}`).join('\n')
   const blob = new Blob([text], { type: 'text/plain' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
