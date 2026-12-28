@@ -323,15 +323,27 @@ export class Crawler extends EventEmitter {
       await this.finalizeWarc()
     }
 
+    if (!this.cancelled && this.hasOnlyFailures()) {
+      const to = await this.downloader.findHttpFallback(this.project.url)
+      if (to && !this.cancelled) this.stats.httpFallback = { from: this.project.url, to }
+    }
+
     this.stats.endTime = new Date().toISOString()
     this.stats.duration = this.activeTime()
 
     if (this.cancelled) {
       this.updateStatus('idle')
       this.log('info', 'Crawl cancelled')
-    } else if (this.stats.failedUrls > 0 && this.stats.downloadedUrls === 0 && !this.stats.unchangedUrls) {
+    } else if (this.hasOnlyFailures()) {
       this.updateStatus('error')
       this.log('error', 'Crawl completed with all failures')
+      if (this.stats.httpFallback) {
+        this.log(
+          'warn',
+          `No secure connection (https) to this site, but it answers at ${this.stats.httpFallback.to}. ` +
+            'To download it anyway, use that address. http is not secure: others can read or change the data.'
+        )
+      }
     } else {
       this.updateStatus('completed')
       this.log('info', `Crawl completed: ${this.stats.downloadedUrls} files, ${formatBytes(this.stats.totalBytes)}`)
@@ -359,6 +371,11 @@ export class Crawler extends EventEmitter {
     this.emitActiveDownloads()
 
     this.emitEvent('crawl-complete', this.stats)
+  }
+
+  private hasOnlyFailures(): boolean {
+    const { failedUrls, downloadedUrls, unchangedUrls } = this.stats
+    return failedUrls > 0 && downloadedUrls === 0 && !unchangedUrls
   }
 
   /** Milliseconds since the start, without pauses. */

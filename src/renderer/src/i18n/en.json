@@ -59,6 +59,8 @@
   "project": {
     "url": "Website URL",
     "urlHint": "For example example.com; https:// is added automatically",
+    "httpOnly": "This site cannot be reached over a secure connection (https), but it answers over http. http is not secure: others can read or change the data on the way.",
+    "httpDownload": "Download over http://",
     "name": "Project Name",
     "outputDir": "Save to",
     "savePath": "Save path",

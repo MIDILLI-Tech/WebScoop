@@ -78,6 +78,22 @@
       </v-menu>
     </div>
 
+    <!-- The site answers only without encryption: the user decides -->
+    <v-alert v-if="httpFallback" type="warning" variant="tonal" density="compact" class="mb-3">
+      <div class="text-body-2 text-high-emphasis">{{ t('project.httpOnly') }}</div>
+      <v-btn
+        size="small"
+        variant="flat"
+        color="warning"
+        class="mt-2"
+        prepend-icon="mdi-lock-open-alert-outline"
+        :title="httpFallback.to"
+        @click="downloadOverHttp"
+      >
+        {{ t('project.httpDownload') }}
+      </v-btn>
+    </v-alert>
+
     <!-- Tabs -->
     <v-tabs v-model="activeTab" color="primary" density="compact" class="mb-3">
       <v-tab value="config" prepend-icon="mdi-cog">
@@ -120,7 +136,7 @@
       <v-window-item value="config">
         <DownloadForm
           ref="configForm"
-          :key="projectId"
+          :key="`${projectId}-${formVersion}`"
           :project-id="projectId"
           @started="onFormStarted"
           @saved="onFormSaved"
@@ -247,6 +263,8 @@ const downloadStore = useDownloadStore()
 const activeTab = ref('config')
 const confirmDelete = ref(false)
 const hasUnsavedConfig = ref(false)
+/** Raised to load the form again after its project was changed from outside. */
+const formVersion = ref(0)
 const configForm = ref<InstanceType<typeof DownloadForm> | null>(null)
 const browserServer = useBrowserServer()
 const browserServerRunning = computed(() => browserServer.isRunning(projectId.value))
@@ -326,6 +344,26 @@ async function startCrawl(): Promise<void> {
   } catch (err: any) {
     actionError.value = err?.message || String(err)
   }
+}
+
+const httpFallback = computed(() => {
+  const fallback = project.value?.stats?.httpFallback
+  if (!fallback || project.value?.status !== 'error' || fallback.from !== project.value.url) return null
+  return downloadStore.isRunning(projectId.value) || downloadStore.isPaused(projectId.value) ? null : fallback
+})
+
+async function downloadOverHttp(): Promise<void> {
+  if (!httpFallback.value) return
+  if (!hasUnsavedConfig.value) {
+    try {
+      await projectStore.updateProject(projectId.value, { url: httpFallback.value.to })
+      formVersion.value++
+    } catch (err: any) {
+      actionError.value = err?.message || String(err)
+      return
+    }
+  }
+  await startCrawl()
 }
 
 async function pauseCrawl(): Promise<void> {

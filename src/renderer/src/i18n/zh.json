@@ -59,6 +59,8 @@
   "project": {
     "url": "网站 URL",
     "urlHint": "例如 example.com；会自动添加 https://",
+    "httpOnly": "无法通过安全连接 (https) 访问此网站，但可以通过 http 访问。http 不安全：数据在传输中可能被他人读取或篡改。",
+    "httpDownload": "通过 http:// 下载",
     "name": "项目名称",
     "outputDir": "保存到",
     "savePath": "保存路径",

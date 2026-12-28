@@ -105,6 +105,9 @@ async function startsWithZlibHeader(body: Readable): Promise<boolean> {
   return (start[0] & 0x0f) === 8 && (start.length < 2 || start.readUInt16BE(0) % 31 === 0)
 }
 
+/** Longest wait for an answer over http:// when https:// does not work. */
+const HTTP_CHECK_TIMEOUT = 10_000
+
 /** Longest wait that a server may ask for with Retry-After. */
 const MAX_RETRY_AFTER = 60_000
 
@@ -130,6 +133,8 @@ export class Downloader extends EventEmitter {
   private crawlDelays = new Map<string, { interval: number; next: number }>()
   private pauseWaiters: Array<() => void> = []
   private originHost = ''
+  /** Origins that sent any response in this run, also an error page. */
+  private answeredOrigins = new Set<string>()
   private totalBytesDownloaded = 0
   private speedSamples: { bytes: number; time: number }[] = []
   private downloadedData = new Map<string, Buffer>()
@@ -424,6 +429,7 @@ export class Downloader extends EventEmitter {
     })
 
     const statusCode = res.statusCode
+    this.answeredOrigins.add(parsed.origin)
 
     // Capture cookies (undici returns a plain string when there is only one)
     for (const raw of [res.headers['set-cookie'] ?? []].flat()) {
@@ -534,6 +540,35 @@ export class Downloader extends EventEmitter {
         reject(err instanceof Error ? err : new Error(String(err)))
       })
     })
+  }
+
+  /**
+   * The http:// address of a site that does not answer over https://, or null
+   * when https works or http does not help. Sends no cookies or login data.
+   */
+  async findHttpFallback(url: string): Promise<string | null> {
+    const address = new URL(url)
+    if (address.protocol !== 'https:' || this.answeredOrigins.has(address.origin)) return null
+    address.protocol = 'http:'
+    const controller = new AbortController()
+    this.activeRequests.add(controller)
+    try {
+      const wait = Math.min(HTTP_CHECK_TIMEOUT, requestTimeout(this.config.timeout))
+      const res = await request(address, {
+        headers: { 'User-Agent': this.config.userAgent },
+        dispatcher: this.dispatcher ?? undefined,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(wait)])
+      })
+      res.body.on('error', () => {}).destroy()
+      // Many sites only redirect to https:// here
+      const location = [res.headers.location ?? []].flat()[0]
+      if (location && new URL(location, address).protocol === 'https:') return null
+      return res.statusCode < 400 || res.statusCode === 401 ? address.href : null
+    } catch {
+      return null
+    } finally {
+      this.activeRequests.delete(controller)
+    }
   }
 
   async getBuffer(url: string): Promise<Buffer> {

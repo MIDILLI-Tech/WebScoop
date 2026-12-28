@@ -59,6 +59,8 @@
   "project": {
     "url": "Web Sitesi URL'si",
     "urlHint": "Örneğin example.com; https:// otomatik eklenir",
+    "httpOnly": "Bu siteye güvenli bağlantı (https) kurulamadı, ama http ile açılıyor. http güvenli değildir: veriler yolda başkaları tarafından okunabilir veya değiştirilebilir.",
+    "httpDownload": "http:// ile indir",
     "name": "Proje Adı",
     "outputDir": "Kayıt Yeri",
     "savePath": "Kayıt yolu",

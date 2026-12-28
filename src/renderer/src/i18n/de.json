@@ -59,6 +59,8 @@
   "project": {
     "url": "Website-URL",
     "urlHint": "Zum Beispiel example.com; https:// wird automatisch ergänzt",
+    "httpOnly": "Diese Website ist über eine sichere Verbindung (https) nicht erreichbar, antwortet aber über http. http ist nicht sicher: Andere können die Daten unterwegs lesen oder verändern.",
+    "httpDownload": "Über http:// herunterladen",
     "name": "Projektname",
     "outputDir": "Speichern unter",
     "savePath": "Speicherpfad",

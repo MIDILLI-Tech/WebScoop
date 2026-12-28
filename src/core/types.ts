@@ -101,6 +101,8 @@ export interface CrawlStats {
   kept?: Record<string, { count: number; bytes: number }>
   /** Pages where JS rendering failed and fell back to a static download. */
   renderFailures?: number
+  /** Set when nothing answered over https:// but the same address does over http://. */
+  httpFallback?: { from: string; to: string }
   startTime?: string
   endTime?: string
   duration?: number
