@@ -23,7 +23,7 @@
           persistent-hint
           prepend-inner-icon="mdi-link"
           placeholder="https://example.com"
-          @blur="autoFillName"
+          @blur="completeUrl"
         />
       </v-col>
       <v-col cols="6">
@@ -469,9 +469,7 @@ const crawlActive = computed(
   () => downloadStore.isRunning(props.projectId) || downloadStore.isPaused(props.projectId)
 )
 
-const urlValid = computed(
-  () => /^https?:/i.test(form.value.url.trim()) && normalizeUrl(form.value.url) !== null
-)
+const urlValid = computed(() => normalizeUrl(form.value.url) !== null)
 const scheduleValid = ref(true)
 const canSave = computed(() => urlValid.value && scheduleValid.value)
 const chromiumDetected = ref(false)
@@ -682,6 +680,13 @@ function autoFillName(): void {
   } catch { /* skip */ }
 }
 
+/** Not while typing: the text would move under the cursor. */
+function completeUrl(): void {
+  const complete = normalizeUrl(form.value.url)
+  if (complete && complete !== form.value.url) form.value.url = complete
+  autoFillName()
+}
+
 async function selectBaseDir(): Promise<void> {
   try {
     const dir = await window.api.selectDirectory()
@@ -795,6 +800,7 @@ function buildProjectPayload(): {
 }
 
 async function saveProject(): Promise<void> {
+  completeUrl()
   saving.value = true
   try {
     saveError.value = ''
@@ -811,6 +817,7 @@ async function saveProject(): Promise<void> {
 }
 
 async function saveAndStart(): Promise<void> {
+  completeUrl()
   saving.value = true
   try {
     saveError.value = ''

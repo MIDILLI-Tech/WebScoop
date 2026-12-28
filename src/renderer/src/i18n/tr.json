@@ -58,7 +58,7 @@
   },
   "project": {
     "url": "Web Sitesi URL'si",
-    "urlHint": "https:// dahil tam URL'yi girin",
+    "urlHint": "Örneğin example.com; https:// otomatik eklenir",
     "name": "Proje Adı",
     "outputDir": "Kayıt Yeri",
     "savePath": "Kayıt yolu",

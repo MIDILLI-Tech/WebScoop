@@ -58,7 +58,7 @@
   },
   "project": {
     "url": "网站 URL",
-    "urlHint": "输入完整 URL（包含 https://）",
+    "urlHint": "例如 example.com；会自动添加 https://",
     "name": "项目名称",
     "outputDir": "保存到",
     "savePath": "保存路径",

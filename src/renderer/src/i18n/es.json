@@ -58,7 +58,7 @@
   },
   "project": {
     "url": "URL del sitio web",
-    "urlHint": "Introduce la URL completa, incluido https://",
+    "urlHint": "Por ejemplo, example.com; https:// se añade automáticamente",
     "name": "Nombre del proyecto",
     "outputDir": "Guardar en",
     "savePath": "Ruta de guardado",
