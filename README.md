@@ -69,10 +69,6 @@ WARC is a standard format for archiving websites. Turn on **Also save a WARC arc
 - Continued and scheduled downloads add to the existing archive. A fresh full download replaces it.
 - WebScoop does not open WARC files itself. Drag the file onto [ReplayWeb.page](https://replayweb.page/) to view it.
 
-<p align="center">
-  <img src="screenshot-warc.png" alt="WARC archive option in the project config" width="900" />
-</p>
-
 ## Where Are My Files?
 
 - **Downloaded websites** — In your *Downloads* folder, one folder per project. You can change this in the wizard, per project, or for all new projects in **Settings**.
