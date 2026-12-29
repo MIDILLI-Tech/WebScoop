@@ -309,6 +309,22 @@ class JsonStateStore {
     this.scheduleFlush()
   }
 
+  setUrlPageCharset(_projectId: string, url: string, charset: string | null): void {
+    const row = this.rows.get(url)
+    if (!row) return
+    if (charset) row.pageCharset = charset
+    else delete row.pageCharset
+    this.scheduleFlush()
+  }
+
+  getUrlCharsets(): Map<string, string> {
+    const charsets = new Map<string, string>()
+    for (const [url, row] of this.rows) {
+      if (row.pageCharset) charsets.set(url, row.pageCharset)
+    }
+    return charsets
+  }
+
   clearProjectUrls(): void {
     this.rows.clear()
     this.flush()

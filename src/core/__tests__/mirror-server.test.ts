@@ -333,3 +333,45 @@ it('converts lazy images, objects and styles as well', () => {
     '<p style="background:url(&quot;/docs/f.png&quot;)"><style>p{b:url(/docs/intro/g.png)}</style>'
   )
 })
+
+it('leaves page text and inline script code unchanged', () => {
+  const page = '/docs/intro/index.html'
+  const html =
+    '<p>Use background:url(../a.png) and src="../x.png" in text</p>' +
+    '<pre><code>url(./code.png) &lt;img src="../pic.png"&gt;</code></pre>' +
+    '<script>const css = "url(../b.png)"; const tag = \'<img src="../c.png">\';</script>' +
+    '<script src="../app.js"></script>' +
+    '<textarea><img src="../field.png"></textarea>' +
+    '<style>p{background:url(../style.png)}</style>'
+  const out = toRootRelativeLinks(html, page)
+  expect(out).toContain('<p>Use background:url(../a.png) and src="../x.png" in text</p>')
+  expect(out).toContain('<pre><code>url(./code.png) &lt;img src="../pic.png"&gt;</code></pre>')
+  expect(out).toContain('<script>const css = "url(../b.png)"; const tag = \'<img src="../c.png">\';</script>')
+  expect(out).toContain('<script src="/docs/app.js"></script>')
+  expect(out).toContain('<textarea><img src="../field.png"></textarea>')
+  expect(out).toContain('<style>p{background:url(/docs/style.png)}</style>')
+})
+
+it('serves newly supported media and document formats with their MIME types', async () => {
+  const outputDir = makeTempDir()
+  const root = join(outputDir, 'example.com')
+  write(join(root, 'index.html'), '<h1>Home</h1>')
+  const files: Record<string, string> = {
+    'clip.mov': 'video/quicktime',
+    'sound.aac': 'audio/aac',
+    'anim.apng': 'image/apng',
+    'photo.tif': 'image/tiff',
+    'photo.tiff': 'image/tiff',
+    'doc.odt': 'application/vnd.oasis.opendocument.text',
+    'voice.weba': 'audio/webm',
+    'doc.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  }
+  for (const name of Object.keys(files)) write(join(root, name), name)
+  const server = await startMirrorServer((await resolveMirrorSite(outputDir, 'https://example.com/'))!)
+  servers.push(server)
+  for (const [name, type] of Object.entries(files)) {
+    const response = await fetch(new URL(`/${name}`, server.url))
+    expect(response.headers.get('content-type')).toBe(type)
+    await response.text()
+  }
+})

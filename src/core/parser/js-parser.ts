@@ -10,21 +10,217 @@ import type { DiscoveredUrl } from '../types'
 const TRACKER_HINTS =
   /(google-analytics|googletagmanager|doubleclick|facebook\.net|connect\.facebook|hotjar|segment\.io|segment\.com|mixpanel|clarity\.ms|scorecardresearch|criteo|taboola|adservice|adnxs)/i
 
-/** `import "x"`, `import a from "x"` and `export * from "x"`; only modules may use them. */
-const STATIC_IMPORTS = [
-  /(?<![\w$.])import\s*(?:[^;"'`()]|\{[^}]*\})*?\bfrom\s*["']([^"'\n]+)["']/g,
-  /(?<![\w$.])import\s*["']([^"'\n]+)["']/g,
-  /(?<![\w$.])export\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g
-]
 /** Browsers load only these; "vue" or "lodash" is the name of a package. */
 const IMPORT_ADDRESS = /^(\.{0,2}\/|https?:\/\/)/i
-const DYNAMIC_IMPORT = /(?<![\w$.])import\s*\(\s*["']([^"'\n]+)["']\s*\)/g
+
+interface JsToken {
+  type: 'word' | 'string' | 'punct'
+  value: string
+}
+
+const JS_WORD = /[A-Za-z_$][\w$]*/y
+const REGEX_PREFIX_KEYWORDS = /^(?:return|case|throw|typeof|void|delete|in|of|yield|await|else|do|new)$/
+
+function isRegexStart(tokens: JsToken[]): boolean {
+  const previous = tokens[tokens.length - 1]
+  if (!previous) return true
+  if (previous.type === 'string') return false
+  if (previous.type === 'word') return REGEX_PREFIX_KEYWORDS.test(previous.value)
+  return ![')', ']', '}'].includes(previous.value)
+}
+
+/** End of a quoted string, or of an unterminated one at a line break. */
+function skipQuoted(source: string, start: number, quote: string): number {
+  let i = start + 1
+  while (i < source.length && source[i] !== quote && source[i] !== '\n' && source[i] !== '\r') {
+    i += source[i] === '\\' ? 2 : 1
+  }
+  return i < source.length && source[i] === quote ? i + 1 : i
+}
+
+/** End of a template literal, including nested backticks in ${...} expressions. */
+function skipTemplate(source: string, start: number): number {
+  let i = start + 1
+  while (i < source.length) {
+    const char = source[i]
+    if (char === '\\') {
+      i += 2
+    } else if (char === '`') {
+      return i + 1
+    } else if (char === '$' && source[i + 1] === '{') {
+      i += 2
+      let depth = 1
+      while (i < source.length && depth > 0) {
+        const inner = source[i]
+        if (inner === '"' || inner === "'") i = skipQuoted(source, i, inner)
+        else if (inner === '`') i = skipTemplate(source, i)
+        else if (inner === '{') {
+          depth++
+          i++
+        } else if (inner === '}') {
+          depth--
+          i++
+        } else {
+          i++
+        }
+      }
+    } else {
+      i++
+    }
+  }
+  return i
+}
+
+/** Words and strings of JavaScript, without comments, template text or regex bodies. */
+function tokenizeJs(source: string): JsToken[] {
+  const tokens: JsToken[] = []
+  let i = 0
+  const length = source.length
+  while (i < length) {
+    const char = source[i]
+    if (/\s/.test(char)) {
+      i++
+      continue
+    }
+    if (char === '/' && source[i + 1] === '/') {
+      i += 2
+      while (i < length && source[i] !== '\n' && source[i] !== '\r') i++
+      continue
+    }
+    if (char === '/' && source[i + 1] === '*') {
+      i += 2
+      while (i < length && !(source[i] === '*' && source[i + 1] === '/')) i++
+      i = Math.min(length, i + 2)
+      continue
+    }
+    if (char === '"' || char === "'") {
+      const end = skipQuoted(source, i, char)
+      if (end - i > 1 && source[end - 1] === char) {
+        tokens.push({ type: 'string', value: source.slice(i + 1, end - 1) })
+      }
+      i = end
+      continue
+    }
+    if (char === '`') {
+      i = skipTemplate(source, i)
+      continue
+    }
+    if (char === '/' && isRegexStart(tokens)) {
+      i++
+      let inClass = false
+      while (i < length) {
+        const current = source[i]
+        if (current === '\\') {
+          i += 2
+          continue
+        }
+        if (current === '[') inClass = true
+        else if (current === ']') inClass = false
+        else if (current === '/' && !inClass) {
+          i++
+          break
+        } else if (current === '\n' || current === '\r') {
+          break
+        }
+        i++
+      }
+      while (i < length && /[a-z]/i.test(source[i])) i++
+      tokens.push({ type: 'word', value: 'regex' })
+      continue
+    }
+    JS_WORD.lastIndex = i
+    const word = JS_WORD.exec(source)
+    if (word) {
+      tokens.push({ type: 'word', value: word[0] })
+      i = JS_WORD.lastIndex
+      continue
+    }
+    if (char >= '0' && char <= '9') {
+      while (i < length && /[\w.]/.test(source[i])) i++
+      tokens.push({ type: 'word', value: '0' })
+      continue
+    }
+    tokens.push({ type: 'punct', value: char })
+    i++
+  }
+  return tokens
+}
 
 /** Addresses that a script imports; package names such as "vue" are left out. */
 export function findImports(source: string, isModule = true): string[] {
-  return [...(isModule ? STATIC_IMPORTS : []), DYNAMIC_IMPORT]
-    .flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1].trim()))
-    .filter((specifier) => IMPORT_ADDRESS.test(specifier))
+  const tokens = tokenizeJs(source)
+  const imports: string[] = []
+  const add = (value: string): void => {
+    const specifier = value.trim()
+    if (IMPORT_ADDRESS.test(specifier)) imports.push(specifier)
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token.type !== 'word') continue
+    const previous = tokens[i - 1]
+    // Method calls such as obj.import(...) are not the import keyword.
+    if (previous && (previous.value === '.' || previous.value === '#')) continue
+
+    if (token.value === 'import') {
+      const next = tokens[i + 1]
+      if (!next) continue
+      if (next.type === 'punct' && next.value === '(') {
+        const specifier = tokens[i + 2]
+        const close = tokens[i + 3]
+        if (specifier?.type === 'string' && close?.type === 'punct' && close.value === ')') {
+          add(specifier.value)
+          i += 3
+        }
+        continue
+      }
+      if (!isModule) continue
+      if (next.type === 'string') {
+        add(next.value)
+        i += 1
+        continue
+      }
+      for (let j = i + 1; j < tokens.length; j++) {
+        const current = tokens[j]
+        const specifier = tokens[j + 1]
+        // A binding may itself be named "from": import { from as x } from "y".
+        if (current.type === 'word' && current.value === 'from' && specifier?.type === 'string') {
+          add(specifier.value)
+          i = j + 1
+          break
+        }
+        const clausePart =
+          current.type === 'word' ||
+          (current.type === 'punct' && ['{', '}', ',', '*'].includes(current.value))
+        if (!clausePart) break
+      }
+      continue
+    }
+
+    if (isModule && token.value === 'export') {
+      let j = i + 1
+      if (tokens[j]?.type === 'punct' && tokens[j].value === '*') {
+        j++
+        if (tokens[j]?.type === 'word' && tokens[j].value === 'as') j += 2
+      } else if (tokens[j]?.type === 'punct' && tokens[j].value === '{') {
+        let depth = 1
+        j++
+        while (j < tokens.length && depth > 0) {
+          if (tokens[j].type === 'punct' && tokens[j].value === '{') depth++
+          else if (tokens[j].type === 'punct' && tokens[j].value === '}') depth--
+          j++
+        }
+      } else {
+        continue
+      }
+      const specifier = tokens[j + 1]
+      if (tokens[j]?.type === 'word' && tokens[j].value === 'from' && specifier?.type === 'string') {
+        add(specifier.value)
+        i = j + 1
+      }
+    }
+  }
+  return imports
 }
 
 export function parseJs(source: string, baseUrl: string): DiscoveredUrl[] {

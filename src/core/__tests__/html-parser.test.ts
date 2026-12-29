@@ -48,6 +48,18 @@ describe('parseHtml link resource types', () => {
   })
 })
 
+it('does not take imports from comments or strings in inline scripts', () => {
+  const html =
+    '<script type="module">// import x from "/fake-comment.js"\n' +
+    '/* export * from "/fake-block.js" */\n' +
+    'const s = \'import y from "/fake-string.js"\'\nexport const ok = 1</script>' +
+    '<script>// import("/fake-dynamic.js")\nimport("/real-lazy.js")</script>'
+  const js = parseHtml(html, base)
+    .filter((url) => url.type === 'js')
+    .map((url) => new URL(url.url).pathname)
+  expect(js).toEqual(['/real-lazy.js'])
+})
+
 it('leaves out links that only name a host or a service', () => {
   const urls = parseHtml(
     `<link rel="pingback" href="/xmlrpc.php"><link rel="preconnect" href="https://cdn.test/">

@@ -9,4 +9,6 @@ export interface UrlStatusRow {
   contentType?: string
   /** True once the links inside the saved file point to local paths. */
   rewritten?: boolean
+  /** Original text encoding of the saved file, used by update runs. */
+  pageCharset?: string
 }

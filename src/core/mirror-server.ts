@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { findProjectIndexFile } from './project-index'
-import { getBaseHref, replaceBaseHref, urlToFilePath } from './url-rewriter'
+import { MARKUP, getBaseHref, replaceBaseHref, urlToFilePath } from './url-rewriter'
 
 /**
  * Local HTTP server for an offline mirror.
@@ -61,6 +61,9 @@ const MIME_TYPES: Record<string, string> = {
   '.avif': 'image/avif',
   '.bmp': 'image/bmp',
   '.ico': 'image/x-icon',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+  '.apng': 'image/apng',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -70,14 +73,41 @@ const MIME_TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+  '.mpeg': 'video/mpeg',
+  '.mpg': 'video/mpeg',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.flac': 'audio/flac',
+  '.aac': 'audio/aac',
+  '.weba': 'audio/webm',
   '.pdf': 'application/pdf',
   '.zip': 'application/zip',
-  '.gz': 'application/gzip'
+  '.gz': 'application/gzip',
+  '.7z': 'application/x-7z-compressed',
+  '.rar': 'application/vnd.rar',
+  '.tar': 'application/x-tar',
+  '.bz2': 'application/x-bzip2',
+  '.xz': 'application/x-xz',
+  '.doc': 'application/msword',
+  '.xls': 'application/vnd.ms-excel',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.rtf': 'application/rtf',
+  '.epub': 'application/epub+zip',
+  '.apk': 'application/vnd.android.package-archive',
+  '.csv': 'text/csv; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.ics': 'text/calendar; charset=utf-8'
 }
 
 function encodeUrlPath(relativePath: string): string {
@@ -259,6 +289,55 @@ async function streamFile(
   }
 }
 
+const LINK_ATTRIBUTE =
+  /((?:\s(?:[\w:-]*(?:href|src|poster|background)|data-(?:original|lazy|bg|background-image)|action)|<object\b[^>]*?\sdata)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi
+const SRCSET_ATTRIBUTE = /(\s[\w-]*srcset\s*=\s*)(['"])([^'"]*)\2/gi
+const CSS_URL_LINK = /(url\(\s*(?:&quot;|&#39;|['"])?)(\.\.?\/[^'")\s&]*)/gi
+const CSS_ATTRIBUTE =
+  /(\s(?:style|data-(?:original|lazy|bg|background-image))\s*=\s*)(['"])([\s\S]*?)\2/gi
+
+type LinkResolver = (link: string) => string
+
+function rewriteCssLinks(css: string, resolveLink: LinkResolver): string {
+  return css.replace(CSS_URL_LINK, (_full, prefix: string, link: string) => prefix + resolveLink(link))
+}
+
+function rewriteTagLinks(tag: string, resolveLink: LinkResolver): string {
+  return tag
+    // The same attributes as in rewriteHtml, such as data-src of lazy images
+    .replace(
+      LINK_ATTRIBUTE,
+      (_full, prefix: string, quote: string, link: string) => `${prefix}${quote}${resolveLink(link)}${quote}`
+    )
+    .replace(
+      SRCSET_ATTRIBUTE,
+      (_full, prefix: string, quote: string, value: string) =>
+        `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S*[^\s,])/g, (_m, sep: string, link: string) => sep + resolveLink(link))}${quote}`
+    )
+    .replace(CSS_ATTRIBUTE, (full, prefix: string, quote: string, value: string) => {
+      const rewritten = rewriteCssLinks(value, resolveLink)
+      return rewritten === value ? full : `${prefix}${quote}${rewritten}${quote}`
+    })
+}
+
+/** Rewrite markup tokens only; page text, scripts and raw-text elements stay as they are. */
+function rewriteRootLinks(html: string, resolveLink: LinkResolver): string {
+  return html.replace(MARKUP, (token: string, rawTag?: string) => {
+    if (token.startsWith('<!--')) return token
+    if (!rawTag) return rewriteTagLinks(token, resolveLink)
+    const tag = rawTag.toLowerCase()
+    const openingMatch = /^<([a-z][\w:-]*)\b[^>]*>/i.exec(token)
+    if (!openingMatch) return token
+    const opening = openingMatch[0]
+    const rest = token.slice(opening.length)
+    const closingMatch = new RegExp(`<\\/${tag}\\s*>\\s*$`, 'i').exec(rest)
+    const closing = closingMatch ? closingMatch[0] : ''
+    const body = closing ? rest.slice(0, rest.length - closing.length) : rest
+    const content = tag === 'style' ? rewriteCssLinks(body, resolveLink) + closing : body + closing
+    return rewriteTagLinks(opening, resolveLink) + content
+  })
+}
+
 /**
  * Turn page-relative links ("../setup/index.html") into root-relative ones.
  * Client-side routers may change the address after load (VitePress drops the
@@ -279,22 +358,8 @@ export function toRootRelativeLinks(html: string, urlPath: string): string {
     }
   }
   // <base> itself is relative to the page, all other links to <base>
-  return (/^\.\.?\//.test(baseHref) ? replaceBaseHref(html, base.pathname) : html)
-    // The same attributes as in rewriteHtml, such as data-src of lazy images
-    .replace(
-      /((?:\s(?:[\w:-]*(?:href|src|poster|background)|data-(?:original|lazy|bg|background-image)|action)|<object\b[^>]*?\sdata)\s*=\s*)(['"])(\.\.?\/[^'"]*)\2/gi,
-      (_full, prefix, quote, link) => `${prefix}${quote}${resolveLink(link)}${quote}`
-    )
-    .replace(
-      /(\s[\w-]*srcset\s*=\s*)(['"])([^'"]*)\2/gi,
-      (_full, prefix, quote, value: string) =>
-        `${prefix}${quote}${value.replace(/(^|,\s+)(\.\.?\/\S*[^\s,])/g, (_m, sep, link) => sep + resolveLink(link))}${quote}`
-    )
-    // Styles inside the page
-    .replace(
-      /(url\(\s*(?:&quot;|&#39;|['"])?)(\.\.?\/[^'")\s&]*)/gi,
-      (_full, prefix, link) => prefix + resolveLink(link)
-    )
+  const withBase = /^\.\.?\//.test(baseHref) ? replaceBaseHref(html, base.pathname) : html
+  return rewriteRootLinks(withBase, resolveLink)
 }
 
 async function serveHtml(

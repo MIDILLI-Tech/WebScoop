@@ -34,7 +34,7 @@ import {
   rewriteHtml,
   rewriteCss
 } from './url-rewriter'
-import { normalizeDecodedHtml, normalizeTextEncoding, pageCharset } from './text-encoding'
+import { inheritedCharset, normalizeDecodedHtml, normalizeTextEncoding, pageCharset } from './text-encoding'
 import {
   WarcWriter,
   getWarcPath,
@@ -222,7 +222,7 @@ export class Crawler extends EventEmitter {
       this.log('info', `Resuming: ${pendingUrls.length} pending URLs`)
       this.restoreSavedFiles()
       // Pages saved before the interruption count for the page limit.
-      this.pagesSaved = [...this.savedContentTypes.values()].filter((mime) => mime.includes('html')).length
+      this.pagesSaved = this.savedHtmlPageCount()
       const present = completedUrls.filter((url) => this.storage.isRestored(url))
       this.queue.markSeen(present)
       for (const url of present) this.setKept(url, true)
@@ -250,6 +250,9 @@ export class Crawler extends EventEmitter {
       // back as 304 and are skipped; new links are discovered from pages.
       this.log('info', `Incremental update: checking ${completedUrls.length} known URLs for changes`)
       this.restoreSavedFiles()
+      // Pages in the restored copy already count for the page limit; only new
+      // pages can add to it. Existing pages are still checked for changes.
+      this.pagesSaved = this.savedHtmlPageCount()
       this.queue.enqueue({
         url: this.project.url,
         parentUrl: null,
@@ -263,10 +266,10 @@ export class Crawler extends EventEmitter {
       const known = (['completed', 'failed'] as const).flatMap((status) =>
         this.stateManager.getUrlsByStatus(this.project.id, status)
       )
-      for (const { url, depth, pageDepth } of known) {
+      for (const { url, parentUrl, depth, pageDepth } of known) {
         this.queue.enqueue({
           url,
-          parentUrl: null,
+          parentUrl,
           depth,
           pageDepth,
           priority: 0,
@@ -474,17 +477,30 @@ export class Crawler extends EventEmitter {
    * incremental crawl cannot link to files it does not download again.
    */
   private restoreSavedFiles(): void {
+    const charsets = this.stateManager.getUrlCharsets(this.project.id)
     for (const file of this.stateManager.getSavedFiles(this.project.id)) {
       if (!existsSync(join(this.storage.root, file.localPath))) continue
       if (isOldPageFile(file.localPath, file.contentType ?? '')) continue // download again
       this.storage.restore(file.url, file.localPath)
       if (file.contentType) this.savedContentTypes.set(file.url, file.contentType)
+      const charset = charsets.get(file.url)
+      if (charset) this.pageCharsets.set(file.url, charset)
       this.savedFiles.set(file.url, {
         type: guessResourceType(file.url, file.contentType ?? ''),
         bytes: file.size ?? 0
       })
       if (file.rewritten) this.alreadyRewritten.add(file.url)
     }
+  }
+
+  /** Number of restored files that are HTML pages. */
+  private savedHtmlPageCount(): number {
+    return [...this.savedContentTypes.values()].filter((mime) => mime.toLowerCase().includes('html')).length
+  }
+
+  /** True when the URL is an HTML page saved by an earlier run. */
+  private isSavedHtmlPage(url: string): boolean {
+    return this.storage.isRestored(url) && !!this.savedContentTypes.get(url)?.toLowerCase().includes('html')
   }
 
   /** Count a file of an earlier run as part of the copy, or no longer. */
@@ -598,7 +614,7 @@ export class Crawler extends EventEmitter {
     this.stats.currentUrl = url
     this.emitStats()
 
-    if (this.hasReachedPageLimit() && this.isPageResource(type)) {
+    if (this.hasReachedPageLimit() && this.isPageResource(type) && !this.isSavedHtmlPage(url)) {
       this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'page-limit-reached')
       this.stats.skippedUrls++
       return
@@ -631,6 +647,7 @@ export class Crawler extends EventEmitter {
       let renderedHtml = false
       let renderedHtmlBase: string | null = null
       let responseStatus = 200
+      let pageEncoding: string | null = null
 
       // Incremental mode: conditional request for previously completed URLs
       let extraHeaders: Record<string, string> | undefined
@@ -680,7 +697,10 @@ export class Crawler extends EventEmitter {
         buffer = Buffer.from(rendered.html, 'utf-8')
         contentType = 'text/html'
         renderedHtml = true
-        if (rendered.charset) this.pageCharsets.set(url, rendered.charset)
+        if (rendered.charset) {
+          pageEncoding = rendered.charset
+          this.pageCharsets.set(url, rendered.charset)
+        }
 
         // Process dynamically discovered resources
         for (const res of rendered.resources) {
@@ -708,8 +728,7 @@ export class Crawler extends EventEmitter {
           this.stats.skippedUrls++
           this.stats.unchangedUrls = (this.stats.unchangedUrls ?? 0) + 1
           if (this.storage.isRestored(url)) this.setKept(url, true)
-          // Unchanged pages are part of the copy and count for the page limit.
-          if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
+          // Unchanged pages were counted with the restored copy.
           this.log('debug', `Unchanged (304): ${url}`)
           this.emitStats()
           return
@@ -760,8 +779,18 @@ export class Crawler extends EventEmitter {
         /javascript|ecmascript/.test(mimeType)
       ) {
         const typeHeader = responseHeaders['content-type'] || ''
-        if (mimeType.includes('html')) this.pageCharsets.set(url, pageCharset(buffer, typeHeader))
         const parentCharset = this.pageCharsets.get(item.parentUrl ?? '')
+        if (mimeType.includes('html')) {
+          const charset = pageCharset(buffer, typeHeader)
+          pageEncoding = charset
+          this.pageCharsets.set(url, charset)
+        } else {
+          const charset = inheritedCharset(buffer, typeHeader, mimeType, parentCharset)
+          if (charset) {
+            pageEncoding = charset
+            this.pageCharsets.set(url, charset)
+          }
+        }
         buffer = normalizeTextEncoding(buffer, typeHeader, mimeType, parentCharset)
         if (mimeType.includes('html')) htmlContent = buffer.toString('utf-8')
       }
@@ -804,11 +833,12 @@ export class Crawler extends EventEmitter {
       // Checked again right before saving: parallel downloads may have used up
       // the limit in the meantime. No await between the check and the count.
       if (isPage) {
-        if (this.hasReachedPageLimit()) {
+        const existingPage = this.isSavedHtmlPage(url)
+        if (!existingPage && this.hasReachedPageLimit()) {
           this.skipPage(url, 'page-limit-reached')
           return
         }
-        this.pagesSaved++
+        if (!existingPage) this.pagesSaved++
       }
 
       // Determine local path and save
@@ -829,6 +859,7 @@ export class Crawler extends EventEmitter {
         responseHeaders['etag'] || undefined,
         responseHeaders['last-modified'] || undefined
       )
+      this.stateManager.setUrlPageCharset(this.project.id, url, pageEncoding)
 
       // Update stats
       this.stats.downloadedUrls++
@@ -1424,7 +1455,6 @@ export class Crawler extends EventEmitter {
     this.stats.failedUrls++
     if (this.project.schedule?.incrementalOnly === true && this.storage.isRestored(url)) {
       // Update run: the copy on disk stays part of the mirror.
-      if (this.savedContentTypes.get(url)?.includes('html')) this.pagesSaved++
       this.setKept(url, true)
       this.log('error', `Failed: ${url} — ${error}. Keeping the saved copy.`)
       this.emitStats()

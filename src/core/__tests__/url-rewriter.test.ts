@@ -132,6 +132,30 @@ describe('special cases in pages and styles', () => {
     )
   })
 
+  it('ignores a <base> inside textarea and title, and leaves their text unchanged', () => {
+    const page = 'https://example.com/page.html'
+    const lookup = (url: string): string | null => {
+      const saved = [
+        'https://example.com/page.html',
+        'https://example.com/x/',
+        'https://example.com/x/next.html',
+        'https://example.com/y/',
+        'https://example.com/y/index.html',
+        'https://example.com/y/next.html'
+      ]
+      return saved.includes(url) ? urlToFilePath(url) : null
+    }
+    const onlyRawBase = '<textarea><base href="/x/"></textarea><a href="/x/next.html">next</a>'
+    expect(rewriteHtml(onlyRawBase, page, lookup)).toBe(
+      '<textarea><base href="/x/"></textarea><a href="./x/next.html">next</a>'
+    )
+
+    const realBase = '<title><base href="/x/"></title><textarea><base href="/z/"></textarea><base href="/y/"><a href="next.html">next</a>'
+    expect(rewriteHtml(realBase, page, lookup)).toBe(
+      '<title><base href="/x/"></title><textarea><base href="/z/"></textarea><base href="./y/index.html"><a href="./next.html">next</a>'
+    )
+  })
+
   it('reads escaped characters in CSS addresses', () => {
     const css = (value: string): string => rewriteCss(`a{b:${value}}`, 'https://example.com/c.css', lookup)
     expect(css('url(/y\\ 8.png)')).toBe('a{b:url(./y%208.png)}')

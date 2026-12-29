@@ -13,6 +13,26 @@ export function pageCharset(buffer: Buffer, contentType: string): string {
 }
 
 /**
+ * Encoding that a stylesheet or script passes to the files it imports. A file
+ * without an encoding of its own uses the encoding of the page that uses it.
+ */
+export function inheritedCharset(
+  buffer: Buffer,
+  contentType: string,
+  mimeType: string,
+  parentCharset?: string
+): string | undefined {
+  const mime = mimeType.toLowerCase()
+  if (mime.includes('css')) {
+    return charsetFromContentType(contentType) ?? charsetFromCss(buffer) ?? parentCharset
+  }
+  if (/javascript|ecmascript/.test(mime)) {
+    return charsetFromContentType(contentType) ?? parentCharset
+  }
+  return parentCharset
+}
+
+/**
  * `parentCharset` is the encoding of the page that uses the file. Browsers read
  * scripts and styles without an encoding of their own that way.
  */

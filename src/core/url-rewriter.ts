@@ -49,15 +49,20 @@ export function rewriteHtml(
 }
 
 function rewriteTags(html: string, context: RewriteContext): string {
-  return html.replace(MARKUP, (part) => (part.startsWith('<!--') ? part : rewriteMarkup(part, context)))
+  return html.replace(MARKUP, (part, rawTag?: string) => {
+    // Scripts and styles need special rewriting; other raw-text elements stay as they are.
+    if (part.startsWith('<!--') || (rawTag && !/^(?:script|style)$/i.test(rawTag))) return part
+    return rewriteMarkup(part, context)
+  })
 }
 
 /**
- * Comments, whole <script> and <style> elements, and single tags. Text between
- * them is left alone: a page may show an example such as href="/about".
+ * Comments, whole <script>, <style> and raw-text elements, and single tags.
+ * Text between them is left alone: a page may show an example such as
+ * href="/about". Unclosed raw-text elements run to the end, as in a browser.
  */
-const MARKUP =
-  /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
+export const MARKUP =
+  /<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
 
 const TAG_LINK =
   /((?:href|src|poster|background|data-(?:original|lazy|bg|background-image)|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
@@ -138,9 +143,9 @@ function dropCorsAttributes(html: string): string {
   )
 }
 
-/** The first alternatives skip comments and scripts, where a <base> has no effect. */
+/** Skip comments and raw-text elements, where a <base> has no effect. */
 const BASE_TAG =
-  /<!--[\s\S]*?-->|<(?:script|style)\b[\s\S]*?<\/(?:script|style)\s*>|(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+  /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)\b[\s\S]*?(?:<\/\5\s*>|(?![\s\S]))/gi
 
 function findBaseTag(html: string): RegExpExecArray | undefined {
   for (const match of html.matchAll(BASE_TAG)) if (match[1]) return match

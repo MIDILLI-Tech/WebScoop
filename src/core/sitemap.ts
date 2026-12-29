@@ -35,10 +35,18 @@ function decodeXml(value: string): string {
 /** Read a sitemap, a sitemap index or a plain list of addresses. */
 export function parseSitemap(content: string): SitemapFile {
   const text = content.replace(/^\uFEFF/, '').replace(/<!--[\s\S]*?-->/g, '')
-  const isIndex = /<sitemapindex[\s>]/i.test(text)
-  if (isIndex || /<urlset[\s>]/i.test(text)) {
+  const root = /<(?:([A-Za-z_][\w.-]*):)?(urlset|sitemapindex)\b/i.exec(text)
+  if (root) {
+    const prefix = root[1]
+    const isIndex = root[2].toLowerCase() === 'sitemapindex'
+    const escapedPrefix = prefix?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const elementPrefix = escapedPrefix ? `(?:${escapedPrefix}:)?` : ''
     // <image:loc> and <video:content_loc> name files of a page, not pages
-    const urls = [...text.matchAll(/<loc(?:\s[^>]*)?>([\s\S]*?)<\/loc\s*>/gi)].map((match) => decodeXml(match[1]))
+    const locPattern = new RegExp(
+      `<${elementPrefix}loc(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${elementPrefix}loc\\s*>`,
+      'gi'
+    )
+    const urls = [...text.matchAll(locPattern)].map((match) => decodeXml(match[1]))
     return { urls: urls.filter(Boolean), isIndex }
   }
   const lines = text.split(/\r?\n/).map((line) => line.trim())

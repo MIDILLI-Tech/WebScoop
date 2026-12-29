@@ -27,6 +27,20 @@ describe('parseSitemap', () => {
     // Many sites answer with a normal page when there is no sitemap
     expect(parseSitemap('<html><a href="https://a.test/x">x</a></html>').urls).toEqual([])
   })
+
+  it('reads namespace-prefixed sitemap and index files', () => {
+    const urlsetXml =
+      '<?xml version="1.0"?><sm:urlset xmlns:sm="http://www.sitemaps.org/schemas/sitemap/0.9" ' +
+      'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' +
+      '<sm:url><sm:loc>https://a.test/page</sm:loc>' +
+      '<image:image><image:loc>https://a.test/picture.png</image:loc></image:image></sm:url></sm:urlset>'
+    expect(parseSitemap(urlsetXml)).toEqual({ urls: ['https://a.test/page'], isIndex: false })
+
+    const indexXml =
+      '<sm:sitemapindex xmlns:sm="x"><sm:sitemap>' +
+      '<sm:loc>https://a.test/sitemap-1.xml</sm:loc></sm:sitemap></sm:sitemapindex>'
+    expect(parseSitemap(indexXml)).toEqual({ urls: ['https://a.test/sitemap-1.xml'], isIndex: true })
+  })
 })
 
 it('follows index files once and skips files that fail', async () => {

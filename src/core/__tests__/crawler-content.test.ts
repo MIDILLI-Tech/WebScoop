@@ -332,6 +332,74 @@ it('reads scripts and styles without an encoding in that of their page', async (
   expect(read('s.css')).toContain('content:"ş"')
 })
 
+it('keeps the page encoding for changed imports and nested styles in an update', async () => {
+  let version = 1
+  handler = (path, res, req) => {
+    if (path === '/') {
+      const etag = '"page-1"'
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { etag })
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/html', etag })
+      res.end(
+        '<meta charset="windows-1254"><script src="/app.js"></script>' +
+          '<link rel="stylesheet" href="/style.css">'
+      )
+      return
+    }
+    if (path === '/style.css') return send(res, 'text/css', '@import "/nested.css";\n')
+    // 0xFE is "ş" and 0xFD is "ı" in windows-1254
+    const word = version === 1 ? Buffer.from([0xfe]) : Buffer.from([0xfe, 0xfd])
+    if (path === '/nested.css') {
+      return send(res, 'text/css', Buffer.concat([Buffer.from('a{content:"'), word, Buffer.from('"}')]))
+    }
+    if (path === '/app.js') {
+      return send(res, 'text/javascript', Buffer.concat([Buffer.from('var b="'), word, Buffer.from('"')]))
+    }
+    res.writeHead(404)
+    res.end()
+  }
+  const project = createProject()
+  await crawl(project)
+  expect(read('app.js')).toContain('"ş"')
+  expect(read('nested.css')).toContain('"ş"')
+
+  version = 2
+  await crawl({ ...project, schedule: { enabled: false, cron: '', incrementalOnly: true } })
+  expect(read('app.js')).toContain('"şı"')
+  expect(read('nested.css')).toContain('"şı"')
+})
+
+it('keeps saved pages in an incremental run when the page limit is smaller', async () => {
+  let version = 1
+  handler = (path, res) => {
+    if (path === '/') return html(res, '<a href="/a.html">a</a><a href="/b.html">b</a>')
+    if (path === '/a.html') return html(res, version === 1 ? 'a1' : 'a2')
+    if (path === '/b.html') return html(res, 'b')
+    res.writeHead(404)
+    res.end()
+  }
+  const project = createProject()
+  await crawl(project)
+  expect(savedFiles()).toEqual(['a.html', 'b.html', 'index.html'])
+
+  version = 2
+  const limited = {
+    ...project,
+    config: { ...project.config, maxPages: 1, concurrency: 1 },
+    schedule: { enabled: false, cron: '', incrementalOnly: true }
+  }
+  await crawl(limited)
+  expect(read('a.html')).toContain('a2')
+  expect(read('b.html')).toContain('b')
+  expect(sm.getUrlStats('p1')).toMatchObject({ completed: 3, skipped: 1 })
+  expect(sm.getUrlsByStatus('p1', 'skipped').map((entry) => new URL(entry.url).pathname)).toEqual([
+    '/favicon.ico'
+  ])
+})
+
 it('keeps the depth limit and optional files when pages are not saved', async () => {
   handler = (path, res) => {
     const next: Record<string, string> = { '/': '/a', '/a': '/b', '/b': '/c' }

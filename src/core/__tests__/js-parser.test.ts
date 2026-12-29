@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseJs } from '../parser/js-parser'
+import { findImports, parseJs } from '../parser/js-parser'
 
 describe('parseJs module specifiers', () => {
   it('discovers ES module imports/exports and dynamic imports as js resources', () => {
@@ -23,5 +23,39 @@ describe('parseJs module specifiers', () => {
     const urls = parseJs('import x from "react"; import("react-dom"); import(`react-is`); import("./local.js")', 'https://example.com/app.js')
     expect(urls.some((entry) => entry.url === 'https://example.com/local.js')).toBe(true)
     expect(urls.some((entry) => entry.url.includes('react'))).toBe(false)
+  })
+})
+
+describe('findImports', () => {
+  it('reads imports from code and skips comments, strings, templates and regexes', () => {
+    const source = [
+      '// import x from "./fake-comment.js"',
+      '/* export * from "./fake-block.js" */',
+      'const text = "import(\\"./fake-string.js\\")"',
+      'const tpl = `import("./fake-template.js") ${1 + 2}`',
+      'const re = /import\\(\\"\\.\\/fake-regex\\.js\\"\\)/',
+      'import a from "./static.js"',
+      'import "./side.js"',
+      'export * as ns from "./star.js"',
+      'export { x as y } from "./named.js"',
+      'await import("./lazy.js")',
+      'return import("./returned.js")'
+    ].join('\n')
+    expect(findImports(source)).toEqual([
+      './static.js',
+      './side.js',
+      './star.js',
+      './named.js',
+      './lazy.js',
+      './returned.js'
+    ])
+  })
+
+  it('ignores method calls and reads bindings named from', () => {
+    const source =
+      'obj.import("./method.js"); ' +
+      'import { from as value } from "./names.js"; ' +
+      'import from from "./default.js"'
+    expect(findImports(source)).toEqual(['./names.js', './default.js'])
   })
 })

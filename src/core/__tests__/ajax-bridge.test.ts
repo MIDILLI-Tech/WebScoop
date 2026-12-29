@@ -30,11 +30,16 @@ function runBridge(
   class FakeXHR extends EventTarget {
     sent = false
     opened = false
+    aborted = false
     open(): void {
       this.opened = true
     }
     send(): void {
       this.sent = true
+    }
+    abort(): void {
+      this.aborted = true
+      this.dispatchEvent(new Event('abort'))
     }
     getResponseHeader(): string | null {
       return null
@@ -178,5 +183,51 @@ describe('XMLHttpRequest details', () => {
     xhr.send()
     expect(xhr.sent).toBe(true)
     expect(xhr.responseText).toBeUndefined()
+  })
+
+  it('cancels a pending async answer when opened again or aborted', async () => {
+    const { win } = runBridge(buildAjaxBridgeScript([ITEMS]))
+    const xhr = new win.XMLHttpRequest()
+    xhr.open('GET', '/api/items')
+    xhr.send()
+    xhr.open('GET', '/api/unknown')
+    xhr.send()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(xhr.sent).toBe(true)
+    expect(xhr.readyState).toBeUndefined()
+    expect(xhr.responseText).toBeUndefined()
+    expect(xhr.status).toBeUndefined()
+
+    const aborted = new win.XMLHttpRequest()
+    const events: string[] = []
+    aborted.addEventListener('load', () => events.push('load'))
+    aborted.addEventListener('abort', () => events.push('abort'))
+    aborted.open('GET', '/api/items')
+    aborted.send()
+    aborted.abort()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(aborted.aborted).toBe(true)
+    expect(events).toEqual(['abort'])
+    expect(aborted.readyState).toBeUndefined()
+    expect(aborted.responseText).toBeUndefined()
+  })
+
+  it('returns null for a document response of JSON or other non-markup content', () => {
+    const page = { url: 'https://example.com/page', status: 200, contentType: 'text/html', body: '<p>hi</p>' }
+    const { win } = runBridge(buildAjaxBridgeScript([ITEMS, page]))
+    win.DOMParser = class {
+      parseFromString = (body: string, type: string): string => `${type} ${body}`
+    }
+    const load = (url: string): any => {
+      const xhr = new win.XMLHttpRequest()
+      xhr.responseType = 'document'
+      xhr.open('GET', url, false)
+      xhr.send()
+      return xhr
+    }
+    const json = load('/api/items')
+    expect(json.response).toBeNull()
+    expect(json.responseXML).toBeNull()
+    expect(load('/page').response).toBe('text/html <p>hi</p>')
   })
 })

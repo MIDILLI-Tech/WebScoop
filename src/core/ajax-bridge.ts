@@ -91,7 +91,9 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
   }
   function parseDocument(hit) {
     if (typeof window.DOMParser !== 'function') return null;
-    var isHtml = /html/i.test(hit.contentType) && !/xhtml/i.test(hit.contentType);
+    var type = String(hit.contentType || '');
+    if (!/html|xml/i.test(type)) return null;
+    var isHtml = /html/i.test(type) && !/xhtml/i.test(type);
     return new window.DOMParser().parseFromString(hit.body, isHtml ? 'text/html' : 'application/xml');
   }
   var ANSWER = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseXML'];
@@ -99,10 +101,19 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
   if (XHR && XHR.prototype) {
     var originalOpen = XHR.prototype.open;
     var originalSend = XHR.prototype.send;
+    var originalAbort = XHR.prototype.abort;
     var originalGetHeader = XHR.prototype.getResponseHeader;
     var originalGetAllHeaders = XHR.prototype.getAllResponseHeaders;
+    function cancelPending(xhr) {
+      if (xhr.__webscoopTimer !== null && xhr.__webscoopTimer !== undefined) {
+        clearTimeout(xhr.__webscoopTimer);
+        xhr.__webscoopTimer = null;
+      }
+      xhr.__webscoopPending = null;
+    }
     XHR.prototype.open = function (method, url, async) {
       // The same object may be used for another request
+      cancelPending(this);
       if (this.__webscoopHit) for (var i = 0; i < ANSWER.length; i++) delete this[ANSWER[i]];
       this.__webscoopSync = async === false;
       this.__webscoopMethod = method;
@@ -114,9 +125,15 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
       var method = String(this.__webscoopMethod || 'GET').toUpperCase();
       var hit = method === 'GET' ? lookup(this.__webscoopUrl) : null;
       if (!hit) return originalSend.apply(this, arguments);
+      cancelPending(this);
       this.__webscoopHit = hit;
       var xhr = this;
+      var pending = {};
+      this.__webscoopPending = pending;
       function answer() {
+        xhr.__webscoopTimer = null;
+        if (xhr.__webscoopPending !== pending || xhr.__webscoopHit !== hit) return;
+        xhr.__webscoopPending = null;
         var response = hit.body;
         var xml = null;
         if (xhr.responseType === 'document' || (!xhr.responseType && /xml/i.test(hit.contentType))) {
@@ -145,7 +162,15 @@ export function buildAjaxBridgeScript(entries: AjaxBridgeEntry[], pageUrl = ''):
       }
       // open(method, url, false): the page reads the answer right after send()
       if (this.__webscoopSync) answer();
-      else setTimeout(answer, 0);
+      else this.__webscoopTimer = setTimeout(answer, 0);
+    };
+    XHR.prototype.abort = function () {
+      cancelPending(this);
+      if (this.__webscoopHit) {
+        for (var i = 0; i < ANSWER.length; i++) delete this[ANSWER[i]];
+        this.__webscoopHit = null;
+      }
+      if (typeof originalAbort === 'function') return originalAbort.apply(this, arguments);
     };
     XHR.prototype.getResponseHeader = function (name) {
       if (this.__webscoopHit && String(name).toLowerCase() === 'content-type') {

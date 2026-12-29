@@ -103,6 +103,7 @@ export class StateManager {
           AND project_id IN (SELECT id FROM projects WHERE status = 'completed')
       `)
     }
+    if (!hasColumn('page_charset')) this.db.exec('ALTER TABLE urls ADD COLUMN page_charset TEXT')
   }
 
   /* ---------------------------------------------------------------- */
@@ -224,6 +225,21 @@ export class StateManager {
       | { status: string; etag: string | null; lastModified: string | null }
       | undefined
     return row ?? null
+  }
+
+  /** Remember the original text encoding of a downloaded page for later runs. */
+  setUrlPageCharset(projectId: string, url: string, charset: string | null): void {
+    this.db
+      .prepare('UPDATE urls SET page_charset = ? WHERE project_id = ? AND url = ?')
+      .run(charset, projectId, url)
+  }
+
+  /** Original text encodings of saved files, by URL. */
+  getUrlCharsets(projectId: string): Map<string, string> {
+    const rows = this.db
+      .prepare('SELECT url, page_charset AS charset FROM urls WHERE project_id = ? AND page_charset IS NOT NULL')
+      .all(projectId) as Array<{ url: string; charset: string }>
+    return new Map(rows.map((row) => [row.url, row.charset]))
   }
 
   /** Move failed URLs back to pending (retry-failed feature). Returns count. */
