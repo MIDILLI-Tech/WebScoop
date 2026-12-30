@@ -1,5 +1,6 @@
 import { URL } from 'node:url'
 import { posix } from 'node:path'
+import { originalImageAddress, withOriginalAddress } from './image-placeholder'
 import { splitSrcset } from './parser/srcset-parser'
 
 type UrlLookup = (url: string) => string | null
@@ -14,12 +15,15 @@ interface RewriteContext {
   urlToLocalPath: UrlLookup
   isLocalLink?: LocalLinkCheck
   placeholderPath?: string | null
+  isImageWanted?: (url: string) => boolean
   onPlaceholderUsed?: () => void
 }
 
 export interface RewriteOptions {
   /** Output-root path of the image shown when a picture was not saved. */
   placeholderPath?: string | null
+  /** False for pictures that the user chose not to download; they keep their address. */
+  isImageWanted?: (url: string) => boolean
   /** Called when a picture is replaced by the placeholder. */
   onPlaceholderUsed?: () => void
 }
@@ -36,6 +40,7 @@ function createContext(
     urlToLocalPath,
     isLocalLink,
     placeholderPath: options.placeholderPath,
+    isImageWanted: options.isImageWanted,
     onPlaceholderUsed: options.onPlaceholderUsed
   }
 }
@@ -382,15 +387,18 @@ function rewriteSrcset(srcset: string, context: RewriteContext): string {
 }
 
 /** Local image that stands in for a picture that was not saved. */
-function placeholderLink(context: RewriteContext): string | null {
+function placeholderLink(context: RewriteContext, imageUrl: string): string | null {
   if (!context.placeholderPath || !context.fromPath) return null
+  if (context.isImageWanted && !context.isImageWanted(imageUrl)) return null
   context.onPlaceholderUsed?.()
-  return computeRelativePath(context.fromPath, context.placeholderPath)
+  return withOriginalAddress(computeRelativePath(context.fromPath, context.placeholderPath), imageUrl)
 }
 
-function rewriteUrl(rawUrl: string, context: RewriteContext, image = false): string {
+function rewriteUrl(link: string, context: RewriteContext, image = false): string {
   const { baseUrl, fromPath, urlToLocalPath, isLocalLink } = context
-  if (!rawUrl) return rawUrl
+  if (!link) return link
+  // A placeholder of an earlier run: the picture may have been saved since
+  const rawUrl = originalImageAddress(link) ?? link
   if (rawUrl.startsWith('data:') || rawUrl.startsWith('javascript:') || rawUrl.startsWith('mailto:')) {
     return rawUrl
   }
@@ -404,7 +412,7 @@ function rewriteUrl(rawUrl: string, context: RewriteContext, image = false): str
     target.hash = ''
     const localPath = urlToLocalPath(target.toString())
     if (!localPath) {
-      const placeholder = image ? placeholderLink(context) : null
+      const placeholder = image ? placeholderLink(context, absoluteUrl) : null
       return placeholder ?? anchorUnsavedLink(rawUrl, absoluteUrl, fromPath)
     }
 

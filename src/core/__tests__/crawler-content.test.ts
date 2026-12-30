@@ -220,13 +220,15 @@ describe('images that are not saved', () => {
     await crawl(createProject())
     expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
     const page = read('index.html')
-    expect(page).toContain('<img src="./_webscoop/placeholder.svg" alt="missing">')
-    expect(page).toContain('<img src="./_webscoop/placeholder.svg" srcset="./_webscoop/placeholder.svg 2x">')
+    const link = (url: string): string => `./_webscoop/placeholder.svg#${encodeURIComponent(url)}`
+    const cdn = 'https://cdn.optimole.com/example.com/img/'
+    expect(page).toContain(`<img src="${link(`http://127.0.0.1:${port}/missing.png`)}" alt="missing">`)
+    expect(page).toContain(`<img src="${link(`${cdn}hash.png`)}" srcset="${link(`${cdn}hash-2x.png`)} 2x">`)
     expect(page).toContain('<a href="/missing.png">file</a>')
     expect(read('_webscoop/placeholder.svg')).toContain('<svg xmlns="http://www.w3.org/2000/svg"')
   })
 
-  it('shows the placeholder when images are excluded from the download', async () => {
+  it('keeps the address of images that the user excluded from the download', async () => {
     handler = (path, res) => {
       if (path === '/') return html(res, '<img src="/pic.png">')
       send(res, 'image/png', 'PNG')
@@ -234,8 +236,49 @@ describe('images that are not saved', () => {
     const filters = { ...defaultCrawlConfig().filters, excludeExtensions: ['.png'] }
     await crawl(createProject({ filters }))
     expect(hits).toEqual(['/'])
-    expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
-    expect(read('index.html')).toContain('src="./_webscoop/placeholder.svg"')
+    expect(savedFiles()).toEqual(['index.html'])
+    expect(read('index.html')).toContain('src="/pic.png"')
+  })
+
+  it('shows an image that a retry saved instead of its placeholder', async () => {
+    let broken = true
+    handler = (path, res) => {
+      if (path === '/') return html(res, '<img src="/pic.png">')
+      if (!broken) return send(res, 'image/png', 'PNG')
+      res.writeHead(503)
+      res.end()
+    }
+    const project = createProject({ retries: 0 })
+    await crawl(project)
+    expect(read('index.html')).toContain('src="./_webscoop/placeholder.svg#')
+    broken = false
+    sm.resetFailedUrls('p1')
+    await crawl(project)
+    expect(read('index.html')).toContain('<img src="./pic.png">')
+  })
+
+  it('downloads images of a CDN that is allowed later, also when the page did not change', async () => {
+    let cdnPages = 0
+    handler = (path, res, req) => {
+      if ((req.headers.host || '').startsWith('localhost')) {
+        if (path === '/page.html') cdnPages++
+        return send(res, 'image/png', 'PNG')
+      }
+      if (req.headers['if-none-match'] === '"1"') {
+        res.writeHead(304)
+        res.end()
+        return
+      }
+      const cdn = `http://localhost:${port}`
+      html(res, `<img src="data:," data-opt-src="${cdn}/w:auto/pic.png"><a href="${cdn}/page.html">cdn</a>`, { etag: '"1"' })
+    }
+    const project = createProject({}, true)
+    await crawl(project)
+    expect(read('index.html')).toContain('data-opt-src="./_webscoop/placeholder.svg#')
+    project.config.allowedAssetDomains = ['localhost']
+    await crawl(project)
+    expect(read('index.html')).toMatch(/data-opt-src="\.\.\/localhost[^"]*\/w_auto\/pic\.png"/)
+    expect(cdnPages).toBe(0)
   })
 })
 

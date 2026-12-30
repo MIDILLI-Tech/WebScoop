@@ -114,6 +114,15 @@ export class FilterEngine {
       return false
     }
 
+    return this.passesFileFilters(parsed, isStartPage)
+  }
+
+  /** False when the user's extension or address filters leave this file out. */
+  isFileWanted(url: string): boolean {
+    return URL.canParse(url) && this.passesFileFilters(new URL(url), false)
+  }
+
+  private passesFileFilters(parsed: URL, isStartPage: boolean): boolean {
     // Extension filters
     const ext = extname(parsed.pathname).toLowerCase()
     if (this.config.excludeExtensions.length > 0) {

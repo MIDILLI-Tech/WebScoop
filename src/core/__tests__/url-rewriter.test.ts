@@ -117,7 +117,8 @@ describe('rewriteHtml', () => {
       if (url === 'https://example.com/saved.png') return 'example.com/saved.png'
       return null
     }
-    const placeholder = '../../_webscoop/placeholder.svg'
+    const placeholder = (address: string): string =>
+      `../../_webscoop/placeholder.svg#${encodeURIComponent(new URL(address, 'https://example.com').href)}`
     const html = rewriteHtml(
       '<img src="/missing.png" alt="missing">' +
         '<img src="/saved.png">' +
@@ -138,13 +139,13 @@ describe('rewriteHtml', () => {
         onPlaceholderUsed: () => placeholderUses++
       }
     )
-    expect(html).toContain(`<img src="${placeholder}" alt="missing">`)
+    expect(html).toContain(`<img src="${placeholder('/missing.png')}" alt="missing">`)
     expect(html).toContain('<img src="../../saved.png">')
-    expect(html).toContain(`data-opt-src="${placeholder}"`)
-    expect(html).toContain(`srcset="${placeholder} 1x, ../../saved.png 2x"`)
-    expect(html).toContain(`<video poster="${placeholder}" src="/movie.mp4"></video>`)
-    expect(html).toContain(`<source srcset="${placeholder}">`)
-    expect(html).toContain(`<input type="image" src="${placeholder}">`)
+    expect(html).toContain(`data-opt-src="${placeholder('https://cdn.optimole.com/example.com/img/large.png')}"`)
+    expect(html).toContain(`srcset="${placeholder('/missing-2.png')} 1x, ../../saved.png 2x"`)
+    expect(html).toContain(`<video poster="${placeholder('/missing-poster.jpg')}" src="/movie.mp4"></video>`)
+    expect(html).toContain(`<source srcset="${placeholder('/missing-3.webp')}">`)
+    expect(html).toContain(`<input type="image" src="${placeholder('/missing-button.png')}">`)
     expect(html).toContain('<a href="/missing.pdf">pdf</a>')
     expect(html).toContain('<script src="/missing.js"></script>')
     expect(html).toContain('<link rel="stylesheet" href="/missing.css">')
@@ -228,6 +229,23 @@ describe('special cases in pages and styles', () => {
     expect(css('url("/a\\(1\\).png")')).toBe('a{b:url("./a%281%29.png")}')
     expect(css('url(/a\\28 1\\29 .png)')).toBe('a{b:url(./a%281%29.png)}')
     expect(css('url(\\"/not-css\\")')).toBe('a{b:url(\\"/not-css\\")}')
+  })
+})
+
+describe('placeholders of an earlier run', () => {
+  const page = 'https://example.com/index.html'
+  const image = "https://cdn.example.com/w:9/it's (1), b.png?x=1&y=2"
+  const address = new URL(image).href
+  const options = { placeholderPath: 'example.com/_webscoop/placeholder.svg' }
+  const rewrite = (html: string, saved: boolean): string =>
+    rewriteHtml(html, page, (url) => (url === page ? 'example.com/index.html' : saved && url === address ? 'cdn/b.png' : null), () => false, options)
+
+  it('are replaced once the picture is saved', () => {
+    const tag = `<img src="${address.replaceAll('&', '&amp;')}" srcset="${address.replaceAll('&', '&amp;')} 2x">`
+    const first = rewrite(tag, false)
+    expect(first).toMatch(/^<img src="\.\/_webscoop\/placeholder\.svg#[\w%.~-]+" srcset="\.\/_webscoop\/placeholder\.svg#[\w%.~-]+ 2x">$/)
+    expect(rewrite(first, false)).toBe(first)
+    expect(rewrite(first, true)).toBe('<img src="../cdn/b.png" srcset="../cdn/b.png 2x">')
   })
 })
 

@@ -279,6 +279,7 @@ export class Crawler extends EventEmitter {
           retries: 0
         })
       }
+      this.enqueueNewlyAllowedFiles()
     } else {
       // Fresh start
       this.stateManager.clearProjectUrls(this.project.id)
@@ -492,6 +493,30 @@ export class Crawler extends EventEmitter {
         bytes: file.size ?? 0
       })
       if (file.rewritten) this.alreadyRewritten.add(file.url)
+    }
+  }
+
+  /**
+   * Files that an earlier run left out because of their domain, but that the
+   * list of allowed CDN domains names now. Unchanged pages do not list them.
+   */
+  private enqueueNewlyAllowedFiles(): void {
+    for (const item of this.stateManager.getUrlsByStatus(this.project.id, 'skipped')) {
+      const { url, parentUrl, depth, pageDepth } = item
+      // Links to pages are the entries whose two depths are the same
+      if (depth === pageDepth || !URL.canParse(url)) continue
+      if (!this.filter.isAssetDomainAllowed(new URL(url).hostname)) continue
+      if (!this.filter.shouldCrawl(url, depth, false, true)) continue
+      const type = guessResourceType(url)
+      this.queue.enqueue({
+        url,
+        parentUrl,
+        depth,
+        pageDepth,
+        priority: 0,
+        type: type === 'html' ? 'other' : type,
+        retries: 0
+      })
     }
   }
 
@@ -1156,6 +1181,7 @@ export class Crawler extends EventEmitter {
     let placeholderUsed = false
     const rewriteOptions = {
       placeholderPath,
+      isImageWanted: (url: string) => this.filter.isFileWanted(url),
       onPlaceholderUsed: () => { placeholderUsed = true }
     }
 

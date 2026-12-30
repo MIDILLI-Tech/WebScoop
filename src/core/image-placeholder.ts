@@ -2,10 +2,35 @@ import { posix } from 'node:path'
 
 const PLACEHOLDER_DIR = '_webscoop'
 const PLACEHOLDER_FILE = 'placeholder.svg'
+const ORIGINAL_ADDRESS = /(?:^|\/)_webscoop\/placeholder\.svg#(\S+)$/
 
 /** Output-root path of the placeholder inside the folder of `hostFolder`. */
 export function imagePlaceholderPath(hostFolder: string): string {
   return posix.join(hostFolder, PLACEHOLDER_DIR, PLACEHOLDER_FILE)
+}
+
+/**
+ * Link to the placeholder that remembers the address of the picture, so a later
+ * download can still use it: "../_webscoop/placeholder.svg#https%3A%2F%2F…".
+ */
+export function withOriginalAddress(placeholderLink: string, imageUrl: string): string {
+  const encoded = encodeURIComponent(imageUrl).replace(
+    /['()*!]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+  return `${placeholderLink}#${encoded}`
+}
+
+/** Address of the picture that a placeholder link stands for; null for other links. */
+export function originalImageAddress(link: string): string | null {
+  const encoded = ORIGINAL_ADDRESS.exec(link)?.[1]
+  if (!encoded) return null
+  try {
+    const address = decodeURIComponent(encoded)
+    return /^https?:/i.test(address) && URL.canParse(address) ? address : null
+  } catch {
+    return null
+  }
 }
 
 /** A soft gray picture frame, so the page shows an image offline. */
