@@ -121,6 +121,8 @@
     "maxExternalDepthHint": "Maximale Linktiefe auf anderen Domains beim Folgen aller Links (0 = wie maximale Tiefe)",
     "maxExternalPages": "Externe Seiten",
     "maxExternalPagesHint": "Maximale Seitenzahl von anderen Domains (0 = unbegrenzt)",
+    "allowedAssetDomains": "Erlaubte CDN-Domains",
+    "allowedAssetDomainsHint": "Die Seitenbeschränkung bleibt gleich. Dateien wie Bilder, CSS und JS von diesen Domains werden heruntergeladen; Unterdomains zählen mit. Eine Domain pro Zeile.",
     "retries": "Anzahl der Wiederholungen",
     "retryDelay": "Wiederholungsverzögerung (ms)",
     "respectRobots": "robots.txt beachten",

@@ -45,6 +45,8 @@ export interface CrawlConfig {
   /** Disable Chromium's process sandbox (only for root/Docker/restricted Linux). */
   chromiumNoSandbox?: boolean
   domainRestriction: 'same-host' | 'same-domain' | 'any'
+  /** CDN domains whose files (images, styles, scripts, ...) may be downloaded. */
+  allowedAssetDomains?: string[]
   maxExternalDepth: number
   maxExternalPages: number
   filters: FilterConfig
@@ -260,6 +262,7 @@ export function defaultCrawlConfig(): CrawlConfig {
     exportWarc: false,
     chromiumNoSandbox: false,
     domainRestriction: 'same-host',
+    allowedAssetDomains: [],
     maxExternalDepth: 1,
     maxExternalPages: 25,
     filters: {

@@ -367,6 +367,18 @@
             </v-tooltip>
           </v-col>
           <v-col cols="12">
+            <v-textarea
+              v-model="allowedAssetDomains"
+              :label="t('form.allowedAssetDomains')"
+              rows="2"
+              auto-grow
+              variant="outlined"
+              :hint="t('form.allowedAssetDomainsHint')"
+              persistent-hint
+              placeholder="cdn.optimole.com&#10;cdn.jsdelivr.net"
+            />
+          </v-col>
+          <v-col cols="12">
             <v-switch
               v-model="form.config.respectRobotsTxt"
               :label="t('form.respectRobots')"
@@ -501,6 +513,7 @@ const form = ref({
     captureAjax: false,
     exportWarc: false,
     domainRestriction: 'same-host' as 'same-host' | 'same-domain' | 'any',
+    allowedAssetDomains: [] as string[],
     maxExternalDepth: 1,
     maxExternalPages: 25,
     filters: {
@@ -537,6 +550,16 @@ const includePatterns = computed({
 const excludePatterns = computed({
   get: () => form.value.config.filters.excludePatterns.join('\n'),
   set: (val: string) => { form.value.config.filters.excludePatterns = val.split('\n').filter(Boolean) }
+})
+
+const allowedAssetDomains = computed({
+  get: () => (form.value.config.allowedAssetDomains ?? []).join('\n'),
+  set: (val: string) => {
+    form.value.config.allowedAssetDomains = val
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+  }
 })
 
 const authType = computed({

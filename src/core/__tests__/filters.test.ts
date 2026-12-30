@@ -105,6 +105,48 @@ describe('FilterEngine.shouldCrawl', () => {
   })
 })
 
+describe('FilterEngine allowed asset domains', () => {
+  it('allows files from the listed CDN domains and their subdomains, but no pages', () => {
+    const f = new FilterEngine(config(), 10, 0, 'same-host', 'https://example.com/', 1, ['cdn.optimole.com'])
+    expect(f.isDomainAllowed('cdn.optimole.com')).toBe(false)
+    expect(f.isAssetDomainAllowed('cdn.optimole.com')).toBe(true)
+    expect(f.isAssetDomainAllowed('i0.cdn.optimole.com')).toBe(true)
+    expect(f.isAssetDomainAllowed('optimole.com')).toBe(false)
+    expect(f.isAssetDomainAllowed('notoptimole.com')).toBe(false)
+
+    // Files load from the CDN on every page, also past the external depth.
+    expect(f.shouldCrawl('https://cdn.optimole.com/example.com/img/hash.png', 3, false, true)).toBe(true)
+    // Pages and other external files keep the old rules.
+    expect(f.shouldCrawl('https://cdn.optimole.com/example.com/img/hash.png', 3, false, false)).toBe(false)
+    expect(f.shouldCrawl('https://cdn.optimole.com/page.html', 1, false, false)).toBe(false)
+    expect(f.shouldCrawl('https://other.net/img.png', 3, false, true)).toBe(false)
+  })
+
+  it('reads domains typed with a scheme, port, path or wildcard', () => {
+    const engine = (entries: string[]): FilterEngine =>
+      new FilterEngine(config(), 3, 0, 'same-host', 'https://example.com/', 0, entries)
+    expect(engine(['https://CDN.Example.com/assets/']).isAssetDomainAllowed('cdn.example.com')).toBe(true)
+    expect(engine(['cdn.example.com:8443']).isAssetDomainAllowed('cdn.example.com')).toBe(true)
+    expect(engine(['*.fonts.example.com']).isAssetDomainAllowed('a.fonts.example.com')).toBe(true)
+    expect(engine(['cdn.example.com, images.example.net']).isAssetDomainAllowed('images.example.net')).toBe(true)
+    expect(engine(['not a domain']).isAssetDomainAllowed('cdn.example.com')).toBe(false)
+  })
+
+  it('still applies file filters to allowed CDN files', () => {
+    const f = new FilterEngine(
+      config({ excludeExtensions: ['.png'] }),
+      5,
+      0,
+      'same-host',
+      'https://example.com/',
+      0,
+      ['cdn.optimole.com']
+    )
+    expect(f.shouldCrawl('https://cdn.optimole.com/example.com/img/hash.png', 1, false, true)).toBe(false)
+    expect(f.shouldCrawl('https://cdn.optimole.com/theme/app.js', 1, false, true)).toBe(true)
+  })
+})
+
 describe('FilterEngine.shouldDownloadByMime', () => {
   it('honors include and exclude mime lists', () => {
     const f = new FilterEngine(

@@ -121,6 +121,8 @@
     "maxExternalDepthHint": "跟随所有链接时其他域名的最大链接深度（0 = 与最大深度相同）",
     "maxExternalPages": "外部页面",
     "maxExternalPagesHint": "从其他域名下载的最大页面数（0 = 不限）",
+    "allowedAssetDomains": "允许的 CDN 域名",
+    "allowedAssetDomainsHint": "页面限制不变。会下载这些域名中的图片、CSS、JS 等文件，子域名也包括在内。每行写一个域名。",
     "retries": "重试次数",
     "retryDelay": "重试间隔 (ms)",
     "respectRobots": "遵守 robots.txt",

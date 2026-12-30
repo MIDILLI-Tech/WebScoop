@@ -121,6 +121,8 @@
     "maxExternalDepthHint": "Profondeur maximale des liens sur d'autres domaines en suivant tous les liens (0 = comme la profondeur maximale)",
     "maxExternalPages": "Pages externes",
     "maxExternalPagesHint": "Nombre maximal de pages à télécharger depuis d'autres domaines (0 = illimité)",
+    "allowedAssetDomains": "Domaines CDN autorisés",
+    "allowedAssetDomainsHint": "La restriction des pages reste la même. Les fichiers comme les images, le CSS et le JS de ces domaines sont téléchargés ; les sous-domaines comptent aussi. Écrivez un domaine par ligne.",
     "retries": "Nombre de tentatives",
     "retryDelay": "Délai entre les tentatives (ms)",
     "respectRobots": "Respecter robots.txt",

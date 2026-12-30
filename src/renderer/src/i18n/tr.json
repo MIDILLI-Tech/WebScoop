@@ -121,6 +121,8 @@
     "maxExternalDepthHint": "Tüm bağlantılar takip edilirken diğer alan adlarındaki maksimum bağlantı derinliği (0 = Maks. Derinlik ile aynı)",
     "maxExternalPages": "Dış Sayfa",
     "maxExternalPagesHint": "Diğer alan adlarından indirilecek maksimum sayfa (0 = sınırsız)",
+    "allowedAssetDomains": "İzin Verilen CDN Alan Adları",
+    "allowedAssetDomainsHint": "Sayfa kısıtlaması aynı kalır. Bu alan adlarındaki görsel, CSS, JS gibi dosyalar indirilir; alt alan adları da dahildir. Her satıra bir alan adı yazın.",
     "retries": "Yeniden Deneme Sayısı",
     "retryDelay": "Yeniden Deneme Gecikmesi (ms)",
     "respectRobots": "robots.txt'ye uy",

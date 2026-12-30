@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateRawSync, gzipSync } from 'node:zlib'
@@ -236,6 +236,59 @@ describe('images that are not saved', () => {
     expect(hits).toEqual(['/'])
     expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
     expect(read('index.html')).toContain('src="./_webscoop/placeholder.svg"')
+  })
+})
+
+describe('allowed CDN domains', () => {
+  it('downloads files from allowed CDN domains but keeps pages restricted', async () => {
+    const cdnHits: string[] = []
+    handler = (path, res, req) => {
+      const host = (req.headers.host || '').split(':')[0]
+      if (host === 'localhost') {
+        cdnHits.push(path)
+        if (path === '/theme/style.css') return send(res, 'text/css', 'body{background:url(../img/bg.png)}')
+        if (path === '/theme/app.js') return send(res, 'text/javascript', 'console.log(1)')
+        if (path.endsWith('.png')) return send(res, 'image/png', 'PNG')
+        return html(res, '<a href="/page.html">cdn page</a>')
+      }
+      if (path === '/') {
+        return html(
+          res,
+          `<link rel="stylesheet" href="http://localhost:${port}/theme/style.css">` +
+            `<script src="http://localhost:${port}/theme/app.js"></script>` +
+            `<img src="http://localhost:${port}/img/hash.png" srcset="http://localhost:${port}/img/hash-2x.png 2x">` +
+            `<a href="http://localhost:${port}/page.html">cdn page</a>` +
+            `<iframe src="http://localhost:${port}/frame.html"></iframe>` +
+            '<a href="/deep/one.html">one</a>'
+        )
+      }
+      if (path === '/deep/one.html') return html(res, '<a href="/deep/two.html">two</a>')
+      if (path === '/deep/two.html') {
+        return html(res, `<img src="http://localhost:${port}/img/deep.png">`)
+      }
+      res.writeHead(404)
+      res.end()
+    }
+    await crawl(createProject({ allowedAssetDomains: ['localhost'] }))
+    const mirror = join(dir, 'mirror')
+    const page = readFileSync(join(mirror, '127.0.0.1', 'index.html'), 'utf-8')
+    expect(page).toContain('href="../localhost/theme/style.css"')
+    expect(page).toContain('src="../localhost/theme/app.js"')
+    expect(page).toContain('src="../localhost/img/hash.png"')
+    expect(page).toContain('srcset="../localhost/img/hash-2x.png 2x"')
+    expect(page).toContain(`href="http://localhost:${port}/page.html"`)
+    expect(page).toContain(`src="http://localhost:${port}/frame.html"`)
+    expect(readFileSync(join(mirror, 'localhost', 'theme', 'style.css'), 'utf-8')).toContain(
+      'body{background:url(../img/bg.png)}'
+    )
+    expect(existsSync(join(mirror, 'localhost', 'theme', 'app.js'))).toBe(true)
+    expect(existsSync(join(mirror, 'localhost', 'img', 'hash.png'))).toBe(true)
+    expect(existsSync(join(mirror, 'localhost', 'img', 'hash-2x.png'))).toBe(true)
+    expect(existsSync(join(mirror, 'localhost', 'img', 'bg.png'))).toBe(true)
+    expect(existsSync(join(mirror, 'localhost', 'img', 'deep.png'))).toBe(true)
+    expect(existsSync(join(mirror, 'localhost', 'page.html'))).toBe(false)
+    expect(cdnHits).not.toContain('/page.html')
+    expect(cdnHits).not.toContain('/frame.html')
   })
 })
 

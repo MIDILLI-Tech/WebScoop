@@ -3,6 +3,17 @@ import { URL } from 'node:url'
 import { extname } from 'node:path'
 import { MIME_TO_EXT } from './storage'
 
+/** "https://cdn.example.com/a", "*.example.com" and "cdn.example.com" name the same host. */
+function normalizeDomainEntry(entry: string): string {
+  const value = entry.trim().toLowerCase().replace(/^\*\./, '').replace(/^\./, '')
+  if (!value) return ''
+  try {
+    return new URL(value.includes('://') ? value : `http://${value}`).hostname.replace(/\.$/, '')
+  } catch {
+    return ''
+  }
+}
+
 /** Common multi-label public suffixes for same-domain matching (PSL-lite). */
 const MULTI_LABEL_SUFFIXES = new Set([
   'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk',
@@ -40,6 +51,7 @@ export class FilterEngine {
   private maxDepth: number
   private maxFileSize: number
   private domainRestriction: 'same-host' | 'same-domain' | 'any'
+  private allowedAssetDomains: Set<string>
   private maxExternalDepth: number
   private seedHost: string
   private seedDomain: string
@@ -50,7 +62,8 @@ export class FilterEngine {
     maxFileSize: number,
     domainRestriction: 'same-host' | 'same-domain' | 'any',
     seedUrl: string,
-    maxExternalDepth = 0
+    maxExternalDepth = 0,
+    allowedAssetDomains: string[] = []
   ) {
     this.config = {
       ...config,
@@ -60,6 +73,12 @@ export class FilterEngine {
     this.maxDepth = maxDepth
     this.maxFileSize = maxFileSize
     this.domainRestriction = domainRestriction
+    this.allowedAssetDomains = new Set(
+      allowedAssetDomains
+        .flatMap((entry) => entry.split(/[\s,;]+/))
+        .map(normalizeDomainEntry)
+        .filter(Boolean)
+    )
     this.maxExternalDepth = maxExternalDepth
 
     const parsed = new URL(seedUrl)
@@ -67,8 +86,12 @@ export class FilterEngine {
     this.seedDomain = this.extractDomain(parsed.hostname)
   }
 
-  /** The start page is always visited for its links, even outside the include patterns. */
-  shouldCrawl(url: string, depth: number, isStartPage = false): boolean {
+  /**
+   * The start page is always visited for its links, even outside the include patterns.
+   * `asset` marks a file (image, CSS, JS, ...) that may come from an allowed CDN
+   * domain while the page restriction stays as it is.
+   */
+  shouldCrawl(url: string, depth: number, isStartPage = false, asset = false): boolean {
     if (this.maxDepth > 0 && depth > this.maxDepth) return false
 
     let parsed: URL
@@ -82,10 +105,12 @@ export class FilterEngine {
     if (!['http:', 'https:'].includes(parsed.protocol)) return false
 
     // Domain restriction
-    if (!this.isDomainAllowed(parsed.hostname)) return false
+    const assetAllowed = asset && this.isAssetDomainAllowed(parsed.hostname)
+    if (!this.isDomainAllowed(parsed.hostname) && !assetAllowed) return false
 
-    // Separate recursion cap for other domains when following all links
-    if (this.maxExternalDepth > 0 && this.isExternalHost(parsed.hostname) && depth > this.maxExternalDepth) {
+    // Separate recursion cap for other domains when following all links.
+    // Files of an allowed CDN domain belong to every page, so the cap does not apply.
+    if (!assetAllowed && this.maxExternalDepth > 0 && this.isExternalHost(parsed.hostname) && depth > this.maxExternalDepth) {
       return false
     }
 
@@ -192,6 +217,15 @@ export class FilterEngine {
       case 'any':
         return true
     }
+  }
+
+  /** True when the host is a CDN domain allowed for files (images, CSS, JS, ...). */
+  isAssetDomainAllowed(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, '')
+    for (const domain of this.allowedAssetDomains) {
+      if (host === domain || host.endsWith(`.${domain}`)) return true
+    }
+    return false
   }
 
   private extractDomain(hostname: string): string {

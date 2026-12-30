@@ -114,7 +114,8 @@ export class Crawler extends EventEmitter {
       this.config.maxFileSize,
       this.config.domainRestriction,
       project.url,
-      this.config.maxExternalDepth ?? 0
+      this.config.maxExternalDepth ?? 0,
+      this.config.allowedAssetDomains ?? []
     )
     this.storage = new FileStorage(project.outputDir)
     this.stats = { ...defaultStats() }
@@ -621,8 +622,8 @@ export class Crawler extends EventEmitter {
       return
     }
 
-    // Check filters
-    if (!this.filter.shouldCrawl(url, depth, isStartPage)) {
+    // Check filters. Files may come from allowed CDN domains; pages keep the domain restriction.
+    if (!this.filter.shouldCrawl(url, depth, isStartPage, type !== 'html')) {
       this.stateManager.updateUrlStatus(this.project.id, url, 'skipped', undefined, undefined, undefined, 'filtered')
       this.stats.skippedUrls++
       return
