@@ -80,9 +80,10 @@ function rewriteTags(html: string, context: RewriteContext): string {
  * Comments, whole <script>, <style> and raw-text elements, and single tags.
  * Text between them is left alone: a page may show an example such as
  * href="/about". Unclosed raw-text elements run to the end, as in a browser.
+ * <title-bar> is not a <title>, and <title/> in an SVG has no content.
  */
 export const MARKUP =
-  /<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
+  /<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)(?=[\s/>])(?:[^>]*[^>/])?>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
 
 const TAG_LINK =
   /((?:href|src|poster|background|data-(?:original|lazy|bg|background-image|opt-src)|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
@@ -196,7 +197,7 @@ function dropCorsAttributes(html: string): string {
 
 /** Skip comments and raw-text elements, where a <base> has no effect. */
 const BASE_TAG =
-  /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)\b[\s\S]*?(?:<\/\5\s*>|(?![\s\S]))/gi
+  /(<base\b[^>]*?\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)(?=[\s/>])(?:[^>]*[^>/])?>[\s\S]*?(?:<\/\5\s*>|(?![\s\S]))/gi
 
 function findBaseTag(html: string): RegExpExecArray | undefined {
   for (const match of html.matchAll(BASE_TAG)) if (match[1]) return match

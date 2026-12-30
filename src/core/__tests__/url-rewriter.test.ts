@@ -230,3 +230,12 @@ describe('special cases in pages and styles', () => {
     expect(css('url(\\"/not-css\\")')).toBe('a{b:url(\\"/not-css\\")}')
   })
 })
+
+it('reads tags that only look like raw text elements', () => {
+  const lookup = (url: string): string => urlToFilePath(url)
+  const rewrite = (html: string): string => rewriteHtml(html, 'https://example.com/d/p.html', lookup)
+  for (const start of ['<title-bar></title-bar>', '<style-guide></style-guide>', '<svg><title/></svg>', '<svg><style id="s" /></svg>']) {
+    expect(rewrite(`${start}<a href="/x.html">x</a>`)).toBe(`${start}<a href="../x.html">x</a>`)
+  }
+  expect(rewrite('<title class="a">&lt;a href="/x.html"&gt; <a href="/x.html"></title>')).toContain('<a href="/x.html">')
+})
