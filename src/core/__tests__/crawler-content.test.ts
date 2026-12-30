@@ -203,6 +203,42 @@ describe('links', () => {
   })
 })
 
+describe('images that are not saved', () => {
+  it('shows one local placeholder in saved pages', async () => {
+    handler = (path, res) => {
+      if (path === '/') {
+        return html(
+          res,
+          '<img src="/missing.png" alt="missing">' +
+            '<img src="https://cdn.optimole.com/example.com/img/hash.png" srcset="https://cdn.optimole.com/example.com/img/hash-2x.png 2x">' +
+            '<a href="/missing.png">file</a>'
+        )
+      }
+      res.writeHead(404)
+      res.end()
+    }
+    await crawl(createProject())
+    expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
+    const page = read('index.html')
+    expect(page).toContain('<img src="./_webscoop/placeholder.svg" alt="missing">')
+    expect(page).toContain('<img src="./_webscoop/placeholder.svg" srcset="./_webscoop/placeholder.svg 2x">')
+    expect(page).toContain('<a href="/missing.png">file</a>')
+    expect(read('_webscoop/placeholder.svg')).toContain('<svg xmlns="http://www.w3.org/2000/svg"')
+  })
+
+  it('shows the placeholder when images are excluded from the download', async () => {
+    handler = (path, res) => {
+      if (path === '/') return html(res, '<img src="/pic.png">')
+      send(res, 'image/png', 'PNG')
+    }
+    const filters = { ...defaultCrawlConfig().filters, excludeExtensions: ['.png'] }
+    await crawl(createProject({ filters }))
+    expect(hits).toEqual(['/'])
+    expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
+    expect(read('index.html')).toContain('src="./_webscoop/placeholder.svg"')
+  })
+})
+
 describe('filters', () => {
   const filter = (config: object, seed = 'http://h.test/', domain: 'same-host' | 'same-domain' = 'same-host') =>
     new FilterEngine({ ...defaultCrawlConfig().filters, ...config }, 5, 0, domain, seed)

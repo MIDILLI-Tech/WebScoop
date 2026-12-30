@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { unlink } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import type {
   CrawlProject,
   CrawlConfig,
@@ -35,6 +35,7 @@ import {
   rewriteCss
 } from './url-rewriter'
 import { inheritedCharset, normalizeDecodedHtml, normalizeTextEncoding, pageCharset } from './text-encoding'
+import { imagePlaceholderPath, IMAGE_PLACEHOLDER_SVG } from './image-placeholder'
 import {
   WarcWriter,
   getWarcPath,
@@ -1150,6 +1151,13 @@ export class Crawler extends EventEmitter {
     const { readFileSync } = await import('node:fs')
     const { join, posix } = await import('node:path')
 
+    const placeholderPath = imagePlaceholderPath(urlToFilePath(this.project.url).split('/')[0])
+    let placeholderUsed = false
+    const rewriteOptions = {
+      placeholderPath,
+      onPlaceholderUsed: () => { placeholderUsed = true }
+    }
+
     const mappings = this.storage.getAllMappings()
     const urlByLocalPath = new Map<string, string>()
     for (const [mappedUrl, localPath] of mappings) {
@@ -1292,7 +1300,7 @@ export class Crawler extends EventEmitter {
         const content = await readFile(absoluteFile, 'utf-8')
         if (isSvg && content.includes('\uFFFD')) continue // not UTF-8, or compressed
         let rewritten = isHtml || isSvg
-          ? rewriteHtml(content, baseUrl, pageLookup, isLocalLink)
+          ? rewriteHtml(content, baseUrl, pageLookup, isLocalLink, rewriteOptions)
           : rewriteCss(content, baseUrl, pageLookup, isLocalLink)
 
         if (isHtml && !linksOnly) {
@@ -1317,6 +1325,12 @@ export class Crawler extends EventEmitter {
         }
         if (!linksOnly) this.stateManager.markUrlRewritten(this.project.id, url)
       } catch { /* skip unreadable file */ }
+    }
+
+    if (placeholderUsed) {
+      const placeholderFile = join(this.storage.root, placeholderPath)
+      await mkdir(dirname(placeholderFile), { recursive: true })
+      await writeFile(placeholderFile, IMAGE_PLACEHOLDER_SVG, 'utf-8')
     }
 
     // Free memory

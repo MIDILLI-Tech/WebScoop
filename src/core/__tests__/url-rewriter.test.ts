@@ -110,6 +110,56 @@ describe('rewriteHtml', () => {
     expect(html).toContain('data-opt-src="https://other.test/frame.html"')
   })
 
+  it('shows a local placeholder for images that were not saved', () => {
+    let placeholderUses = 0
+    const mapping = (url: string): string | null => {
+      if (url === 'https://example.com/docs/page') return 'example.com/docs/page/index.html'
+      if (url === 'https://example.com/saved.png') return 'example.com/saved.png'
+      return null
+    }
+    const placeholder = '../../_webscoop/placeholder.svg'
+    const html = rewriteHtml(
+      '<img src="/missing.png" alt="missing">' +
+        '<img src="/saved.png">' +
+        '<img src="https://cdn.optimole.com/example.com/img/hash.png" data-opt-src="https://cdn.optimole.com/example.com/img/large.png">' +
+        '<img srcset="/missing-2.png 1x, /saved.png 2x">' +
+        '<video poster="/missing-poster.jpg" src="/movie.mp4"></video>' +
+        '<picture><source srcset="/missing-3.webp"><img src="/saved.png"></picture>' +
+        '<input type="image" src="/missing-button.png">' +
+        '<a href="/missing.pdf">pdf</a><script src="/missing.js"></script><link rel="stylesheet" href="/missing.css">' +
+        '<iframe src="/missing.html"></iframe>' +
+        '<img src="data:image/png;base64,AAA">' +
+        '<div data-background-image="url(/missing-bg.png)"></div>',
+      'https://example.com/docs/page',
+      mapping,
+      undefined,
+      {
+        placeholderPath: 'example.com/_webscoop/placeholder.svg',
+        onPlaceholderUsed: () => placeholderUses++
+      }
+    )
+    expect(html).toContain(`<img src="${placeholder}" alt="missing">`)
+    expect(html).toContain('<img src="../../saved.png">')
+    expect(html).toContain(`data-opt-src="${placeholder}"`)
+    expect(html).toContain(`srcset="${placeholder} 1x, ../../saved.png 2x"`)
+    expect(html).toContain(`<video poster="${placeholder}" src="/movie.mp4"></video>`)
+    expect(html).toContain(`<source srcset="${placeholder}">`)
+    expect(html).toContain(`<input type="image" src="${placeholder}">`)
+    expect(html).toContain('<a href="/missing.pdf">pdf</a>')
+    expect(html).toContain('<script src="/missing.js"></script>')
+    expect(html).toContain('<link rel="stylesheet" href="/missing.css">')
+    expect(html).toContain('<iframe src="/missing.html"></iframe>')
+    expect(html).toContain('<img src="data:image/png;base64,AAA">')
+    expect(html).toContain('data-background-image="url(/missing-bg.png)"')
+    expect(placeholderUses).toBe(7)
+  })
+
+  it('keeps unsaved images as URLs without a placeholder', () => {
+    expect(rewriteHtml('<img src="/missing.png">', 'https://example.com/', () => null)).toBe(
+      '<img src="/missing.png">'
+    )
+  })
+
   it('keeps relative links to unsaved files on their original URL path', () => {
     const rewrite = (pageUrl: string, localPath: string): string =>
       rewriteHtml('<a href="./theme#top">t</a>', pageUrl, (url) => (url === pageUrl ? localPath : null))

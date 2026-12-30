@@ -13,14 +13,31 @@ interface RewriteContext {
   fromPath: string | null
   urlToLocalPath: UrlLookup
   isLocalLink?: LocalLinkCheck
+  placeholderPath?: string | null
+  onPlaceholderUsed?: () => void
+}
+
+export interface RewriteOptions {
+  /** Output-root path of the image shown when a picture was not saved. */
+  placeholderPath?: string | null
+  /** Called when a picture is replaced by the placeholder. */
+  onPlaceholderUsed?: () => void
 }
 
 function createContext(
   baseUrl: string,
   urlToLocalPath: UrlLookup,
-  isLocalLink?: LocalLinkCheck
+  isLocalLink?: LocalLinkCheck,
+  options: RewriteOptions = {}
 ): RewriteContext {
-  return { baseUrl, fromPath: urlToLocalPath(baseUrl), urlToLocalPath, isLocalLink }
+  return {
+    baseUrl,
+    fromPath: urlToLocalPath(baseUrl),
+    urlToLocalPath,
+    isLocalLink,
+    placeholderPath: options.placeholderPath,
+    onPlaceholderUsed: options.onPlaceholderUsed
+  }
 }
 
 /**
@@ -28,14 +45,17 @@ function createContext(
  * This is the key to making downloaded sites work offline.
  *
  * `isLocalLink` marks links that an earlier run already rewrote; they are kept.
+ * With `options.placeholderPath`, pictures that were not saved show a local
+ * placeholder image instead of pointing to the original site.
  */
 export function rewriteHtml(
   html: string,
   pageUrl: string,
   urlToLocalPath: UrlLookup,
-  isLocalLink?: LocalLinkCheck
+  isLocalLink?: LocalLinkCheck,
+  options: RewriteOptions = {}
 ): string {
-  let context = createContext(pageUrl, urlToLocalPath, isLocalLink)
+  let context = createContext(pageUrl, urlToLocalPath, isLocalLink, options)
 
   const base = context.fromPath
     ? resolveLocalBase(html, pageUrl, context.fromPath, urlToLocalPath, !!isLocalLink)
@@ -82,13 +102,22 @@ function rewriteMarkup(markup: string, context: RewriteContext): string {
   }
 
   let result = markup
+  const tag = /^<([a-z][\w:-]*)/i.exec(markup)?.[1]?.toLowerCase() ?? ''
 
   // Rewrite tag attributes: href, src, poster, data, action, background.
   // The <base> tag itself is replaced last.
   // Names such as data-src and data-opt-src count too, but x-data and data-action hold no address.
   const attrPattern = /^<script/i.test(markup) ? SCRIPT_LINK : TAG_LINK
-  result = result.replace(attrPattern, (_full, prefix, double, single) =>
-    prefix + rewriteAttribute(double, single, (value) => rewriteUrl(value.trim(), context))
+  result = result.replace(
+    attrPattern,
+    (_full, prefix: string, double: string | undefined, single: string | undefined, offset: number, whole: string) => {
+      const attribute = attributeNameAt(whole, offset, prefix)
+      const rawValue = double ?? single ?? ''
+      // A url(...) value is rewritten by the CSS pass, not as one plain address.
+      const image =
+        isImageAttribute(tag, attribute, markup, rawValue) && !/^\s*(?:url|image-set)\s*\(/i.test(rawValue)
+      return prefix + rewriteAttribute(double, single, (value) => rewriteUrl(value.trim(), context, image))
+    }
   )
 
   // Rewrite srcset
@@ -127,6 +156,28 @@ function rewriteMarkup(markup: string, context: RewriteContext): string {
     )
   })
   return dropCorsAttributes(result)
+}
+
+/** Full attribute name of a match; "src=" can start inside "data-src=". */
+function attributeNameAt(text: string, offset: number, prefix: string): string {
+  const head = text.slice(0, offset + prefix.length)
+  return /([\w:-]+)\s*=\s*$/.exec(head)?.[1]?.toLowerCase() ?? ''
+}
+
+const LAZY_SRC_DATA = new Set(['data-src', 'data-lazy-src', 'data-opt-src'])
+const LAZY_PICTURE_DATA = new Set(['data-original', 'data-lazy', 'data-bg', 'data-background-image'])
+const LAZY_SRC_NON_IMAGE_TAGS = new Set(['iframe', 'video', 'audio', 'source', 'script'])
+/** Lazy loaders put other text in data-original and data-bg; only names count. */
+const IMAGE_NAME = /\.(png|jpe?g|gif|svg|webp|avif|bmp|ico)([?#]|$)/i
+
+/** True when the attribute holds a picture, not a page, script or media file. */
+function isImageAttribute(tag: string, attribute: string, markup: string, value: string): boolean {
+  if (attribute === 'src') {
+    return tag === 'img' || (tag === 'input' && /\stype\s*=\s*["']?image\b/i.test(markup))
+  }
+  if (attribute === 'poster') return tag === 'video'
+  if (LAZY_SRC_DATA.has(attribute)) return !LAZY_SRC_NON_IMAGE_TAGS.has(tag)
+  return LAZY_PICTURE_DATA.has(attribute) && IMAGE_NAME.test(value)
 }
 
 /** Address in the content of a refresh tag such as "0; url=/next.html". */
@@ -325,11 +376,18 @@ function rewriteCssUrls(content: string, context: RewriteContext): string {
 
 function rewriteSrcset(srcset: string, context: RewriteContext): string {
   return splitSrcset(srcset)
-    .map(({ url, descriptor }) => `${rewriteUrl(url, context)} ${descriptor}`.trim())
+    .map(({ url, descriptor }) => `${rewriteUrl(url, context, true)} ${descriptor}`.trim())
     .join(', ')
 }
 
-function rewriteUrl(rawUrl: string, context: RewriteContext): string {
+/** Local image that stands in for a picture that was not saved. */
+function placeholderLink(context: RewriteContext): string | null {
+  if (!context.placeholderPath || !context.fromPath) return null
+  context.onPlaceholderUsed?.()
+  return computeRelativePath(context.fromPath, context.placeholderPath)
+}
+
+function rewriteUrl(rawUrl: string, context: RewriteContext, image = false): string {
   const { baseUrl, fromPath, urlToLocalPath, isLocalLink } = context
   if (!rawUrl) return rawUrl
   if (rawUrl.startsWith('data:') || rawUrl.startsWith('javascript:') || rawUrl.startsWith('mailto:')) {
@@ -344,7 +402,10 @@ function rewriteUrl(rawUrl: string, context: RewriteContext): string {
     const absoluteUrl = target.toString()
     target.hash = ''
     const localPath = urlToLocalPath(target.toString())
-    if (!localPath) return anchorUnsavedLink(rawUrl, absoluteUrl, fromPath)
+    if (!localPath) {
+      const placeholder = image ? placeholderLink(context) : null
+      return placeholder ?? anchorUnsavedLink(rawUrl, absoluteUrl, fromPath)
+    }
 
     // Keep #section: it selects a heading, or an icon inside an SVG sprite
     return (fromPath ? computeRelativePath(fromPath, localPath) : localPath) + hash

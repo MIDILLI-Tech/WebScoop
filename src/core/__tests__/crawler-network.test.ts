@@ -116,7 +116,7 @@ describe('dropped connections', () => {
     handler = (path, res) => (path === '/' ? html(res, '<img src="/a.svg">') : cutOff(res))
     await new Crawler(createProject(), sm).start()
     expect(sm.getUrlStats('p1').failed).toBeGreaterThanOrEqual(1)
-    expect(savedFiles()).toEqual(['index.html'])
+    expect(savedFiles()).toEqual(['_webscoop/placeholder.svg', 'index.html'])
   }, 5000)
 
   it('retries a compressed file that is cut off as often as configured', async () => {
