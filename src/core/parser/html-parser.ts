@@ -85,11 +85,14 @@ export function parseHtml(html: string, baseUrl: string): DiscoveredUrl[] {
     }
   })
 
-  // Pictures and frames that a script loads when they scroll into view
-  $('[data-src], [data-lazy-src], [data-srcset], [data-lazy-srcset]').each((_, el) => {
-    const src = $(el).attr('data-src') || $(el).attr('data-lazy-src')
+  // Pictures and frames that a script loads when they scroll into view.
+  // Optimole and similar lazy loaders keep the real address in data-opt-src.
+  $('[data-src], [data-lazy-src], [data-opt-src], [data-srcset], [data-lazy-srcset]').each((_, el) => {
     const type = $(el).is('iframe') ? 'html' : $(el).is('video, audio') ? 'media' : 'image'
-    if (src && !$(el).is('script')) push(urls, src, type, base, 'data-src')
+    for (const name of ['data-src', 'data-lazy-src', 'data-opt-src']) {
+      const src = $(el).attr(name)
+      if (src && !$(el).is('script')) push(urls, src, type, base, name)
+    }
     for (const name of ['data-srcset', 'data-lazy-srcset']) {
       for (const entry of parseSrcset($(el).attr(name) || '')) push(urls, entry, 'image', base, 'srcset')
     }

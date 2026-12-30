@@ -65,7 +65,7 @@ export const MARKUP =
   /<!--[\s\S]*?-->|<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))|<[a-z](?:=(?:\s*"[^"]*"|\s*'[^']*'|(?!\s*["']))|[^=>])*>|<[a-z][^>]*>/gi
 
 const TAG_LINK =
-  /((?:href|src|poster|background|data-(?:original|lazy|bg|background-image)|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
+  /((?:href|src|poster|background|data-(?:original|lazy|bg|background-image|opt-src)|(?<![\w:@.-])(?:data|action))\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
 /** In scripts, "data = 'menu'" is a variable. */
 const SCRIPT_LINK = /((?:href|src|poster|background)\s*=\s*)(?:"([^"<>]*)"|'([^'<>]*)')/gi
 
@@ -85,7 +85,7 @@ function rewriteMarkup(markup: string, context: RewriteContext): string {
 
   // Rewrite tag attributes: href, src, poster, data, action, background.
   // The <base> tag itself is replaced last.
-  // Names such as data-src count too, but x-data and data-action hold no address.
+  // Names such as data-src and data-opt-src count too, but x-data and data-action hold no address.
   const attrPattern = /^<script/i.test(markup) ? SCRIPT_LINK : TAG_LINK
   result = result.replace(attrPattern, (_full, prefix, double, single) =>
     prefix + rewriteAttribute(double, single, (value) => rewriteUrl(value.trim(), context))

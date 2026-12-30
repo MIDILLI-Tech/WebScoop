@@ -48,6 +48,27 @@ describe('parseHtml link resource types', () => {
   })
 })
 
+describe('parseHtml lazy attributes', () => {
+  it('reads Optimole data-opt-src images, frames and videos', () => {
+    const urls = parseHtml(
+      '<img src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E" data-opt-src="https://cdn.optimole.com/example.com/img/hash.png">' +
+        '<img data-opt-src="/help/photo.webp">' +
+        '<iframe data-opt-src="/help/embed.html"></iframe>' +
+        '<video data-opt-src="https://cdn.optimole.com/example.com/media/clip.mp4"></video>',
+      base
+    )
+    expect(urls.find((url) => url.url.includes('hash.png'))).toMatchObject({
+      url: 'https://cdn.optimole.com/example.com/img/hash.png',
+      type: 'image',
+      sourceAttribute: 'data-opt-src'
+    })
+    expect(urls.find((url) => url.url.endsWith('/help/photo.webp'))?.type).toBe('image')
+    expect(urls.find((url) => url.url.endsWith('/help/embed.html'))?.type).toBe('html')
+    expect(urls.find((url) => url.url.endsWith('/clip.mp4'))?.type).toBe('media')
+    expect(urls.some((url) => url.url.startsWith('data:'))).toBe(false)
+  })
+})
+
 it('does not take imports from comments or strings in inline scripts', () => {
   const html =
     '<script type="module">// import x from "/fake-comment.js"\n' +

@@ -94,6 +94,22 @@ describe('rewriteHtml', () => {
     expect(html).toContain('src="../img.png"')
   })
 
+  it('rewrites data-opt-src of lazy images and other saved addresses', () => {
+    const html = rewriteHtml(
+      '<img src="/placeholder.svg" data-opt-src="https://cdn.optimole.com/example.com/img/hash.png">' +
+        "<img data-opt-src='/img/local.png'>" +
+        '<iframe data-opt-src="https://other.test/frame.html"></iframe>',
+      'https://example.com/page',
+      (url) =>
+        url.startsWith('https://example.com/') || url.startsWith('https://cdn.optimole.com/')
+          ? urlToFilePath(url)
+          : null
+    )
+    expect(html).toContain('data-opt-src="../../cdn.optimole.com/example.com/img/hash.png"')
+    expect(html).toContain("data-opt-src='../img/local.png'")
+    expect(html).toContain('data-opt-src="https://other.test/frame.html"')
+  })
+
   it('keeps relative links to unsaved files on their original URL path', () => {
     const rewrite = (pageUrl: string, localPath: string): string =>
       rewriteHtml('<a href="./theme#top">t</a>', pageUrl, (url) => (url === pageUrl ? localPath : null))
