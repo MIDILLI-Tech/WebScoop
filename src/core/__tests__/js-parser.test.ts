@@ -59,3 +59,22 @@ describe('findImports', () => {
     expect(findImports(source)).toEqual(['./names.js', './default.js'])
   })
 })
+
+describe('findImports in minified code', () => {
+  it('tells a regex with a quote from a division', () => {
+    const rest = 'import{x}from"./x.js";export*from"./y.js"'
+    for (const start of [
+      'if(a)/"/.test(b)&&c();',
+      'function f(){}/"/.test(b);',
+      'const r=(a+b)/2,s=c[0]/2,t={a:1}/2;',
+      'let i=0;i++/2;"a/b";',
+      'for(;;){}/[/"]/.exec(s);'
+    ]) {
+      expect(findImports(start + rest), start).toEqual(['./x.js', './y.js'])
+    }
+  })
+
+  it('reads imports with text names', () => {
+    expect(findImports('import {"a-b" as c, d} from "./s.js"')).toEqual(['./s.js'])
+  })
+})

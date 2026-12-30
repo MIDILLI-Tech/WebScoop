@@ -16,17 +16,35 @@ const IMPORT_ADDRESS = /^(\.{0,2}\/|https?:\/\/)/i
 interface JsToken {
   type: 'word' | 'string' | 'punct'
   value: string
+  /** On ")" and "}": a statement follows, so "/" starts a regex and does not divide. */
+  endsStatement?: boolean
 }
 
 const JS_WORD = /[A-Za-z_$][\w$]*/y
 const REGEX_PREFIX_KEYWORDS = /^(?:return|case|throw|typeof|void|delete|in|of|yield|await|else|do|new)$/
+
+/** True when the "(" or "{" that comes next opens a condition or a block of statements. */
+function opensStatement(bracket: string, tokens: JsToken[]): boolean {
+  const previous = tokens[tokens.length - 1]
+  if (bracket === '(') return previous?.type === 'word' && /^(?:if|while|for|with)$/.test(previous.value)
+  if (!previous) return true
+  if (previous.type === 'word') return /^(?:else|do|try|finally)$/.test(previous.value)
+  return previous.type === 'punct' && [')', ';', '{', '}'].includes(previous.value)
+}
 
 function isRegexStart(tokens: JsToken[]): boolean {
   const previous = tokens[tokens.length - 1]
   if (!previous) return true
   if (previous.type === 'string') return false
   if (previous.type === 'word') return REGEX_PREFIX_KEYWORDS.test(previous.value)
-  return ![')', ']', '}'].includes(previous.value)
+  if (previous.value === ')' || previous.value === '}') return !!previous.endsStatement
+  // "i++ / 2" divides
+  const before = tokens[tokens.length - 2]
+  if (/^[+-]$/.test(previous.value) && before?.value === previous.value) {
+    const operand = tokens[tokens.length - 3]
+    if (operand && (operand.type === 'word' || operand.value === ')' || operand.value === ']')) return false
+  }
+  return previous.value !== ']'
 }
 
 /** End of a quoted string, or of an unterminated one at a line break. */
@@ -74,6 +92,7 @@ function skipTemplate(source: string, start: number): number {
 /** Words and strings of JavaScript, without comments, template text or regex bodies. */
 function tokenizeJs(source: string): JsToken[] {
   const tokens: JsToken[] = []
+  const openBrackets: boolean[] = []
   let i = 0
   const length = source.length
   while (i < length) {
@@ -140,7 +159,9 @@ function tokenizeJs(source: string): JsToken[] {
       tokens.push({ type: 'word', value: '0' })
       continue
     }
-    tokens.push({ type: 'punct', value: char })
+    if (char === '(' || char === '{') openBrackets.push(opensStatement(char, tokens))
+    const endsStatement = char === ')' || char === '}' ? openBrackets.pop() : undefined
+    tokens.push({ type: 'punct', value: char, endsStatement })
     i++
   }
   return tokens
@@ -191,6 +212,8 @@ export function findImports(source: string, isModule = true): string[] {
         }
         const clausePart =
           current.type === 'word' ||
+          // import { "a-b" as c } from "y"
+          (specifier?.type === 'word' && specifier.value === 'as') ||
           (current.type === 'punct' && ['{', '}', ',', '*'].includes(current.value))
         if (!clausePart) break
       }
