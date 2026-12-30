@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.1] - 2026-12-30
+
+### Added
+- allow files from extra CDN domains
+- offer http when a site has no secure connection
+- add https:// to addresses in the project form
+
+### Fixed
+- show images saved later instead of their placeholder
+- rewrite links after tags such as <title-bar>
+- find imports after a regex with a quote
+- show a local placeholder for images that were not saved
+- read data-opt-src in the parser and URL rewriter
+- correct ten crawler, mirror and parser bugs
+- write the date into copied and exported logs
+- correct doubled and refuse foreign schemes in addresses
+
+### Changed
+- keep sass 1, which vite supports
+- update dependency versions
+- remove warc screenshot
+
 ## [0.99.0] - 2026-12-27
 
 ### Added
